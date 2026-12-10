@@ -89,6 +89,26 @@ describe('resume-happy-session fallback payload', () => {
         expect(resumeSession).toHaveBeenCalledWith('session-1', expect.objectContaining({ fallback: undefined }));
     });
 
+    it('accepts Android 2.0.2 reconnect payloads over the existing machine RPC', async () => {
+        await handlers.get('resume-happy-session')!({ sessionId: 'session-1', reconnect: validFallback });
+        expect(resumeSession).toHaveBeenCalledWith('session-1', expect.objectContaining({ fallback: validFallback }));
+    });
+
+    it.each([
+        { encryptionKey: 'AQIDBA==' },
+        { encryptionVariant: 'legacy' },
+        { metadata: { ...validFallback.metadata, machineId: 'another-machine' } },
+    ])('validates old reconnect payloads with the same rules as fallback %#', async (invalid) => {
+        await handlers.get('resume-happy-session')!({ sessionId: 'session-1', reconnect: { ...validFallback, ...invalid } });
+        expect(resumeSession).toHaveBeenCalledWith('session-1', expect.objectContaining({ fallback: undefined }));
+    });
+
+    it('prefers the current fallback when both payload names are supplied', async () => {
+        const reconnect = { ...validFallback, seq: 99 };
+        await handlers.get('resume-happy-session')!({ sessionId: 'session-1', fallback: validFallback, reconnect });
+        expect(resumeSession).toHaveBeenCalledWith('session-1', expect.objectContaining({ fallback: validFallback }));
+    });
+
     it('preserves nullable flavor and empty provider IDs for the metadata refresh path', async () => {
         const fallback = { ...validFallback, metadata: { ...validFallback.metadata, flavor: null, claudeSessionId: '' } };
         await handlers.get('resume-happy-session')!({ sessionId: 'session-1', fallback });

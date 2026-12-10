@@ -372,7 +372,7 @@ export class ApiMachineClient {
         if (this.resumeSessionHandler) {
             if (!this.rpcHandlerManager.hasHandler(method)) {
                 this.rpcHandlerManager.registerHandler(method, async (params: any) => {
-                    const { sessionId, model, permissionMode, fallback, fallbackReason } = params || {};
+                    const { sessionId, model, permissionMode, fallback, reconnect, fallbackReason } = params || {};
 
                     if (!sessionId || typeof sessionId !== 'string') {
                         throw new Error('Session ID is required');
@@ -386,7 +386,10 @@ export class ApiMachineClient {
                     // Older clients send no fallback, and a malformed one is
                     // not worth failing the call over: the tracked-session path
                     // may still succeed.
-                    const parsedFallback = fallback ? ResumeFallbackSchema.safeParse(fallback) : null;
+                    // Agentic Messenger Android 2.0.2 calls this payload reconnect.
+                    // Apply the same key, metadata and owning-machine checks to both names.
+                    const resumePayload = fallback ?? reconnect;
+                    const parsedFallback = resumePayload ? ResumeFallbackSchema.safeParse(resumePayload) : null;
                     const result = await handler(sessionId, {
                         model,
                         permissionMode,
