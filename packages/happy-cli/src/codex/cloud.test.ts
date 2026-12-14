@@ -10,9 +10,15 @@ describe('Codex Cloud', () => {
         appendDaemonSpawnModeArgs(args, { directory: '/repo', codexCloud: { environment: 'env_1' } }, 'codex');
         expect(args).toEqual(['--cloud', '--env', 'env_1']);
         const turn = { environment: 'env_1', images: ['a b.png'], model: 'test' };
-        expect(cloudArgs(turn)).toEqual(['exec', '--cloud', '--json', '--env', 'env_1', '--model', 'test', '--image', 'a b.png', '-']);
-        expect(cloudArgs({ ...turn, threadId })).toEqual(['exec', '--cloud', '--json', '--image', 'a b.png', 'resume', threadId, '-']);
+        expect(cloudArgs(turn)).toEqual(['exec', '--cloud', '--json', '--skip-git-repo-check', '--env', 'env_1', '--model', 'test', '--image', 'a b.png', '-']);
+        expect(cloudArgs({ ...turn, threadId })).toEqual(['exec', '--cloud', '--json', '--skip-git-repo-check', '--image', 'a b.png', 'resume', threadId, '-']);
         expect(() => cloudArgs({ ...turn, threadId: '--last' })).toThrow();
+    });
+
+    it('does not infer a GitHub checkout from the phone-selected folder by default', () => {
+        expect(cloudArgs({ images: [] })).toEqual(['exec', '--cloud', '--json', '--skip-git-repo-check', '--env', 'asenvcfg_base', '-']);
+        expect(cloudArgs({ images: [], environment: 'project' })).toEqual(['exec', '--cloud', '--json', '-']);
+        expect(cloudArgs({ images: [], threadId })).not.toContain('--env');
     });
 
     it('streams distinct replies once and saves the thread before completion', () => {

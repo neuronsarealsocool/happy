@@ -7,6 +7,10 @@ import { projectPath } from '../projectPath';
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
+// Without --env, Codex infers a GitHub checkout from the relay's working
+// directory. Only request that checkout when the user chooses "project".
+export const defaultCloudEnvironment = 'asenvcfg_base';
+
 type CloudTurn = {
     prompt: string;
     threadId?: string;
@@ -20,10 +24,13 @@ type CloudTurn = {
 
 export function cloudArgs(turn: Pick<CloudTurn, 'threadId' | 'environment' | 'model' | 'images'>) {
     const args = ['exec', '--cloud', '--json'];
+    const environment = turn.environment || defaultCloudEnvironment;
+    // For an explicit remote environment the relay folder need not be a Git repo.
+    if (environment !== 'project') args.push('--skip-git-repo-check');
     if (turn.threadId) {
         if (!uuid.test(turn.threadId)) throw new Error('Invalid Codex Cloud thread ID');
     } else {
-        if (turn.environment) args.push('--env', turn.environment);
+        if (environment !== 'project') args.push('--env', environment);
         if (turn.model && turn.model !== 'default') args.push('--model', turn.model);
     }
     for (const image of turn.images) args.push('--image', image);
@@ -34,7 +41,7 @@ export function cloudArgs(turn: Pick<CloudTurn, 'threadId' | 'environment' | 'mo
 // Don't relay raw CLI diagnostics, which can contain local paths and credentials.
 export function cloudFailure(detail: string) {
     if (/approval|requires input|user input/i.test(detail)) return 'Open Codex Cloud to answer the request for approval or input.';
-    if (/code: 7\b|forbidden|permission denied|403/i.test(detail)) return 'Access denied. Check Cloud access, repository permissions and the saved environment in Codex. Check for an existing task before retrying.';
+    if (/code: 7\b|forbidden|permission denied|403/i.test(detail)) return 'Access denied. Check the environment and GitHub connection in Codex. For a chat without a repository, start a new Cloud session with the environment ID blank. Check for an existing task before retrying.';
     if (/login|log in|sign in|unauthenticated|401/i.test(detail)) return 'Sign in with ChatGPT using codex login on the selected computer.';
     if (/environment|repository|github/i.test(detail)) return 'Check the saved Cloud environment ID or select a project connected to GitHub.';
     if (/4 MiB/i.test(detail)) return 'Cloud images must total at most 4 MiB.';

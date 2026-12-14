@@ -3,7 +3,7 @@ import React from "react";
 import { ApiClient } from '@/api/api';
 import { CodexAppServerClient } from './codexAppServerClient';
 import type { EventMsg, ReasoningEffort } from './codexAppServerTypes';
-import { runCloudTurn } from './cloud';
+import { defaultCloudEnvironment, runCloudTurn } from './cloud';
 import { CodexPermissionHandler } from './utils/permissionHandler';
 import { ReasoningProcessor } from './utils/reasoningProcessor';
 import { DiffProcessor } from './utils/diffProcessor';
@@ -176,7 +176,7 @@ export async function runCodex(opts: {
 
     let cloudThread = opts.codexCloud ? opts.resumeThreadId : undefined;
     if (opts.codexCloud) {
-        metadata.codexCloud = opts.codexCloud;
+        metadata.codexCloud = { environment: opts.codexCloud.environment || defaultCloudEnvironment };
         metadata.codexThreadId = cloudThread;
     }
     const skillCommands = opts.codexCloud ? [] : await discoverCodexSkillCommands();
@@ -964,7 +964,7 @@ export async function runCodex(opts: {
                             signal,
                             onThread: id => {
                                 cloudThread = id;
-                                session.updateMetadata(meta => ({ ...meta, codexCloud: opts.codexCloud, codexThreadId: id }));
+                                session.updateMetadata(meta => ({ ...meta, codexCloud: metadata.codexCloud, codexThreadId: id }));
                             },
                             onMessage: (text, id) => handleEvent({ type: 'agent_message', message: text, item_id: id }),
                         });
