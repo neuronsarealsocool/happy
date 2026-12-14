@@ -1491,7 +1491,7 @@ function NewSessionScreen() {
         // pairing update, or a change in the CLI catalog.
         const agentType = resolveChoiceAgent(choice, selectedAgent);
         if (cloud && (agentType !== 'codex' || (environmentId.trim() && !/^[\w.-]{1,160}$/.test(environmentId.trim())))) {
-            Modal.alert('Codex Cloud', 'Select Codex and enter a saved environment ID, or leave it blank for automatic selection.');
+            Modal.alert('Codex Cloud', 'Select Codex and enter a saved environment ID, or leave it blank to use the selected project.');
             return;
         }
         const machine = resolveAgentMachine(choice, agentType);
@@ -2295,8 +2295,8 @@ function NewSessionScreen() {
                     </View>
                     {cloud && (
                         <TextInput value={environmentId} onChangeText={setEnvironmentId} editable={!isSpawning}
-                            accessibilityLabel="Saved Codex Cloud environment ID" autoCorrect={false} autoCapitalize="none"
-                            placeholder="Environment ID (default: automatic)" placeholderTextColor={theme.colors.textSecondary}
+                            accessibilityLabel="Codex Cloud environment ID, defaults to project" autoCorrect={false} autoCapitalize="none"
+                            placeholder="Environment ID (default: project)" placeholderTextColor={theme.colors.textSecondary}
                             style={{ color: theme.colors.text, fontSize: 14, paddingHorizontal: 10, minHeight: 42,
                                 borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.colors.divider }} />
                     )}

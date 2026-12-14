@@ -15,10 +15,19 @@ describe('Codex Cloud', () => {
         expect(() => cloudArgs({ ...turn, threadId: '--last' })).toThrow();
     });
 
-    it('does not infer a GitHub checkout from the phone-selected folder by default', () => {
-        expect(cloudArgs({ images: [] })).toEqual(['exec', '--cloud', '--json', '--skip-git-repo-check', '--env', 'asenvcfg_base', '-']);
-        expect(cloudArgs({ images: [], environment: 'project' })).toEqual(['exec', '--cloud', '--json', '-']);
-        expect(cloudArgs({ images: [], threadId })).not.toContain('--env');
+    it('uses the selected project for Cloud sessions with no environment ID', () => {
+        const args: string[] = [];
+        appendDaemonSpawnModeArgs(args, { directory: '/repo', codexCloud: {} }, 'codex');
+        expect(args).toEqual(['--cloud']);
+        for (const environment of [undefined, '', 'project']) {
+            expect(cloudArgs({ images: [], environment })).toEqual(['exec', '--cloud', '--json', '-']);
+        }
+        expect(cloudArgs({ images: [], threadId })).toEqual(['exec', '--cloud', '--json', 'resume', threadId, '-']);
+    });
+
+    it('still supports an explicit repository-free environment', () => {
+        expect(cloudArgs({ images: [], environment: 'asenvcfg_base' })).toEqual(['exec', '--cloud', '--json', '--skip-git-repo-check', '--env', 'asenvcfg_base', '-']);
+        expect(cloudFailure('permission denied')).toContain('asenvcfg_base');
     });
 
     it('streams distinct replies once and saves the thread before completion', () => {
