@@ -59,6 +59,10 @@ export function buildResumeLaunch(session: ResumableHappySession, options: Resum
             throw new Error(`Happy session ${session.id} is missing its Codex thread ID.`);
         }
         const args = ['codex', '--resume', metadata.codexThreadId];
+        if (metadata.codexCloud) {
+            args.push('--cloud');
+            if (metadata.codexCloud.environment) args.push('--env', metadata.codexCloud.environment);
+        }
         if (options.startedBy) {
             args.push('--started-by', options.startedBy);
         }

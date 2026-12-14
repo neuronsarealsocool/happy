@@ -868,6 +868,13 @@ function NewSessionScreen() {
         [machineChoices, selectedMachineId],
     );
     const selectedAgent = resolveChoiceAgent(selectedChoice, draftAgent);
+    const [useCloud, setUseCloud] = React.useState(false);
+    const [environmentId, setEnvironmentId] = React.useState('');
+    const cloud = selectedAgent === 'codex' && useCloud;
+    React.useEffect(() => {
+        setUseCloud(false);
+        setEnvironmentId('');
+    }, [selectedMachineId, selectedAgent]);
     const selectedMachine = React.useMemo(
         () => resolveAgentMachine(selectedChoice, selectedAgent),
         [selectedAgent, selectedChoice],
@@ -1029,7 +1036,7 @@ function NewSessionScreen() {
         && picksWorkspaces
         && rigCreation !== null;
     const worktreeMachine = selectedChoice?.happyMachine ?? selectedMachine;
-    const canPickWorktree = supportsWorktree || picksWorkspaces;
+    const canPickWorktree = !cloud && (supportsWorktree || picksWorkspaces);
     const worktreeCreationMachine = React.useMemo(
         () => resolveWorktreeCreationMachine(selectedChoice, selectedAgent, supportsWorktree),
         [selectedAgent, selectedChoice, supportsWorktree],
@@ -1129,8 +1136,8 @@ function NewSessionScreen() {
     const effectiveEffortDefault = rigCreation?.defaultEffortForModel(currentModelKey)
         ?? effectiveAgentDefaults.effortLevel;
     const showModel = modelModes.length > 1;
-    const showEffort = effortLevels.length > 0;
-    const showPermission = permissionModes.length > 1;
+    const showEffort = !cloud && effortLevels.length > 0;
+    const showPermission = !cloud && permissionModes.length > 1;
 
     // Reset indices when agent/default settings change.
     React.useEffect(() => {
@@ -1483,6 +1490,10 @@ function NewSessionScreen() {
         // Resolve again at the moment of use: the draft can outlive a daemon restart, a machine
         // pairing update, or a change in the CLI catalog.
         const agentType = resolveChoiceAgent(choice, selectedAgent);
+        if (cloud && (agentType !== 'codex' || (environmentId.trim() && !/^[\w.-]{1,160}$/.test(environmentId.trim())))) {
+            Modal.alert('Codex Cloud', 'Select Codex and enter a saved environment ID, or leave it blank for automatic selection.');
+            return;
+        }
         const machine = resolveAgentMachine(choice, agentType);
         if (!machine) {
             Modal.alert(
@@ -1567,7 +1578,8 @@ function NewSessionScreen() {
                 agent: agentType,
                 // Catalog projects all share the same empty path, so the project is what tells two
                 // of them apart; without it, starting in one would be deduped into the other.
-                place: draftProjectId ? projectPlaceKey(draftProjectId) : pathToUse,
+                place: cloud ? JSON.stringify(['codex-cloud', environmentId.trim(), pathToUse])
+                    : draftProjectId ? projectPlaceKey(draftProjectId) : pathToUse,
                 worktree: worktreeSelection,
                 modelKey: currentModelKey,
                 permissionMode: permissionKey,
@@ -1613,6 +1625,7 @@ function NewSessionScreen() {
                     directory: spawnDirectory,
                     approvedNewDirectoryCreation,
                     agent: agentType,
+                    ...(cloud ? { codexCloud: { environment: environmentId.trim() || undefined } } : {}),
                     // For codex, 'default' is a concrete ask-first mode (the codex
                     // launch default is yolo) — it must be forwarded. For other
                     // agents 'default' is the ambient no-override value.
@@ -1655,6 +1668,12 @@ function NewSessionScreen() {
                     if (controller.signal.aborted) return;
                     await sync.ensureSessionReady(result.sessionId);
                     if (controller.signal.aborted) return;
+                    if (cloud && !storage.getState().sessions[result.sessionId]?.metadata?.codexCloud) {
+                        completeSpawnRequest(clientRequestId);
+                        abandonSession();
+                        Modal.alert('Codex Cloud', 'The computer did not confirm Cloud mode. No message was sent. Update the Agentic Messenger CLI.');
+                        return;
+                    }
                     if (!isCurrentTarget()) {
                         completeSpawnRequest(clientRequestId);
                         abandonSession();
@@ -1735,7 +1754,7 @@ function NewSessionScreen() {
             if (sendingRef.current === controller) sendingRef.current = null;
             if (isMountedRef.current) setIsSpawning(false);
         }
-    }, [agentWorkspaces, allMachines, canPickWorktree, currentEffort?.key, currentModelKey, currentPermission?.key, draftProjectId, effectiveAgentDefaults.effortLevel, effectiveAgentDefaults.modelMode, effectiveAgentDefaults.permissionMode, navigateToSession, picksWorkspaces, router, selectedAgent, selectedMachineId, selectedPath, selectedProjectId, worktreeKey]);
+    }, [agentWorkspaces, allMachines, canPickWorktree, cloud, environmentId, currentEffort?.key, currentModelKey, currentPermission?.key, draftProjectId, effectiveAgentDefaults.effortLevel, effectiveAgentDefaults.modelMode, effectiveAgentDefaults.permissionMode, navigateToSession, picksWorkspaces, router, selectedAgent, selectedMachineId, selectedPath, selectedProjectId, worktreeKey]);
 
     const canSend = selectedMachineId && selectedMachine && isMachineOnline(selectedMachine) && !isSpawning;
     React.useEffect(() => {
@@ -2256,6 +2275,33 @@ function NewSessionScreen() {
                 : undefined}
             style={[styles.inputBox, isNativeMobile && styles.mobileInputBox]}
         >
+            {selectedAgent === 'codex' && (
+                <View style={{ paddingHorizontal: 4, paddingTop: 4 }}>
+                    <View style={{ flexDirection: 'row', gap: 4 }}>
+                        {[false, true].map(remote => {
+                            const active = cloud === remote;
+                            const color = active ? theme.colors.button.primary.tint : theme.colors.textSecondary;
+                            return (
+                                <Pressable key={String(remote)} accessibilityRole="radio" accessibilityState={{ checked: active }}
+                                    disabled={isSpawning} onPress={() => setUseCloud(remote)}
+                                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+                                        gap: 6, minHeight: 42, borderRadius: 18, paddingHorizontal: 8,
+                                        backgroundColor: active ? theme.colors.button.primary.background : 'transparent' }}>
+                                    <Ionicons name={remote ? 'cloud-outline' : 'desktop-outline'} size={16} color={color} />
+                                    <Text style={{ color, fontWeight: '600', fontSize: 13, flexShrink: 1 }}>{remote ? 'Codex Cloud' : 'This Computer'}</Text>
+                                </Pressable>
+                            );
+                        })}
+                    </View>
+                    {cloud && (
+                        <TextInput value={environmentId} onChangeText={setEnvironmentId} editable={!isSpawning}
+                            accessibilityLabel="Saved Codex Cloud environment ID" autoCorrect={false} autoCapitalize="none"
+                            placeholder="Environment ID (default: automatic)" placeholderTextColor={theme.colors.textSecondary}
+                            style={{ color: theme.colors.text, fontSize: 14, paddingHorizontal: 10, minHeight: 42,
+                                borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.colors.divider }} />
+                    )}
+                </View>
+            )}
             <View style={[styles.inputField, isNativeMobile && styles.mobileInputField]}>
                 <PromptInput
                     ref={composerInputRef}

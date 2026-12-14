@@ -52,6 +52,17 @@ describe('codex fork ops', () => {
         );
     });
 
+    it('does not fall back to local when a daemon lacks Codex Cloud', async () => {
+        machineRPC.mockRejectedValue(new Error('unknown method'));
+        const { machineSpawnNewSession } = await import('./ops');
+        const result = await machineSpawnNewSession({
+            machineId: 'machine-1', directory: '/repo', agent: 'codex', codexCloud: { environment: 'env_1' },
+        });
+        expect(result.type).toBe('error');
+        expect(machineRPC).toHaveBeenCalledTimes(1);
+        expect(machineRPC).toHaveBeenCalledWith('machine-1', 'spawn-codex-cloud', expect.objectContaining({ environment: 'env_1' }));
+    });
+
     it('forks a full Codex thread and spawns a Codex session resumed to the new thread', async () => {
         machineRPC.mockImplementation(async (_machineId: string, method: string) => {
             if (method === 'codex-fork-thread') {

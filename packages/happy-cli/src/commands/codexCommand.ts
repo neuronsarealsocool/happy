@@ -11,6 +11,8 @@ export async function handleCodexCommand(args: string[]): Promise<void> {
   let permissionMode: PermissionMode | undefined = undefined
   let model: string | undefined = undefined
   let effort: ReasoningEffort | undefined = undefined
+  let cloud = false
+  let environment: string | undefined
   const sandboxArgs = extractNoSandboxFlag(args)
   const codexArgs = extractCodexResumeFlag(sandboxArgs.args)
 
@@ -23,16 +25,23 @@ export async function handleCodexCommand(args: string[]): Promise<void> {
       model = codexArgs.args[++i]
     } else if (codexArgs.args[i] === '--effort') {
       effort = codexArgs.args[++i] as ReasoningEffort
+    } else if (codexArgs.args[i] === '--cloud') {
+      cloud = true
+    } else if (codexArgs.args[i] === '--env') {
+      environment = codexArgs.args[++i]
+      if (!environment || !/^[\w.-]{1,160}$/.test(environment)) throw new Error('Invalid Cloud environment ID')
     } else if (codexArgs.args[i] === '--yolo') {
       permissionMode = 'yolo'
     }
   }
 
+  if (environment && !cloud) throw new Error('--env requires --cloud')
   const { credentials } = await authAndSetupMachineIfNeeded()
   await ensureDaemonRunning()
 
   await runCodex({
     credentials,
+    ...(cloud ? { codexCloud: { environment } } : {}),
     startedBy,
     noSandbox: sandboxArgs.noSandbox,
     resumeThreadId: codexArgs.resumeThreadId ?? undefined,

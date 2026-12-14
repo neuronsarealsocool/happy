@@ -1,6 +1,6 @@
 # Privacy Policy for Happy Coder
 
-**Last Updated: July 23, 2026**
+**Last Updated: December 4, 2026**
 
 ## Overview
 
@@ -20,30 +20,42 @@ Happy Coder is committed to protecting your privacy. This policy explains how we
 - **Push Notification Tokens**: Device tokens for sending push notifications via Expo's push notification service
 
 ### Analytics (PostHog)
-- **Anonymous Events**: We collect basic app usage events through PostHog to improve the app experience
-- **Privacy by Design**: All analytics events use an anonymized ID derived from a secret key - we cannot match this back to any user or account
-- **No Content Tracking**: We only track basic app usage events, never any message content, code, or personal information
-- **Opt-Out Available**: You can disable analytics collection at any time in the app settings
+Happy sends product analytics to PostHog so we can see which features people use, where onboarding loses people, and where the app breaks. This applies to the desktop, iOS and Android apps.
+
+- **What we record:** actions such as onboarding steps, sign-ins, messages sent (not their content), tasks created and screens opened, plus app, OS and device type.
+- **IDs:** each install has a random ID. Events also carry IDs for the account you're using:
+  - Happy Cloud: a hash of your server's ID and your user ID. Happy can match this to your Happy Cloud account. It links your activity in that account across desktop and phone. Events also carry a separate hash of the server's ID, which lets us group events by server and count people per server, and your role on that server (owner or member).
+  - Happy relay account: an ID derived from your account's secret key. Happy can't match it to your account.
+  - Your own computer: a hash of its agent's ID, and a separate hash that lets us group events by computer.
+  - Self-hosted team servers: no account or server ID is sent.
+
+  Until you save your profile on a Happy Cloud server, events use the install ID instead of the account hash, but the server hash is still sent. Happy Cloud events that belong to no server yet, such as signing in, carry the install ID and no server hash. On a computer whose Happy Agent is too old to report an ID, events use the install ID and no hash.
+
+  Because the install ID stays the same, PostHog can see which accounts are used on the same device.
+- **Never sent:** message content, prompts, code, file names or paths, names, emails, and project, bot or account names.
+- **Location:** we don't use your IP address for location. (PostHog receives the IP of each request.)
+- **Turn it off** in Settings at any time. Turning it off stops sending at once and deletes the install ID.
+- **Happy Agent**, the program that runs agents on your computer, sends no analytics.
 
 ### Subscription Management (Revenue Cat)
-- **Account ID**: Revenue Cat uses your account ID to manage subscriptions and enable premium features
-- **Backend Integration**: This ID allows us to provide additional features from our backend while maintaining end-to-end encryption for your content
-- **Data Separation**: Purchase analytics sent to PostHog use the anonymized ID instead - we cannot match Revenue Cat data with PostHog analytics
+- **Random Purchase ID**: The iOS and Android apps manage the voice subscription with RevenueCat under a random ID created on your phone when the app is installed. It is not your Happy account ID or your email, and it is never sent to Happy's server.
+- **Shared Through the Store**: When you subscribe, the app writes this ID onto the purchase in the App Store or Google Play, so your other phones signed in to the same Apple ID or Google account read it from the store and use the same subscription without restoring it.
+- **What RevenueCat Receives**: That ID, the store's purchase receipts, and what you bought. It learns nothing about your Happy account, sessions, or content.
+- **Data Separation**: The purchase ID is not linked to your Happy account or to the analytics IDs sent to PostHog, and it is never sent to PostHog - we cannot match Revenue Cat data with PostHog analytics
 
 ### Voice (Optional)
 When you turn on voice, your device connects to ElevenLabs to provide the voice agent. Native apps use the ElevenLabs SDK with a LiveKit/WebRTC media connection; the web client uses the ElevenLabs web SDK over WebSocket.
 
 - **Voice Audio**: ElevenLabs receives audio from your microphone during a voice session.
 - **Voice Context**: The Happy app sends text to the voice agent so it can assist you. This can include active-session IDs and summaries; the current session's ID, project path, summary, message history, and new messages; session focus or readiness events; and pending permission requests, including the tool name and arguments. It may also include agent tool-call details configured for the voice session.
-- **Encryption Boundary**: Voice audio and context sent to the voice agent are not covered by Happy's end-to-end encryption or zero-knowledge architecture. Happy's server does not proxy this audio or context. For Happy-managed voice, it authenticates your Happy account, checks subscription and usage limits, and obtains a voice-session token. It processes account, agent, conversation, and voice-usage metadata for that purpose.
+- **Encryption Boundary**: Voice audio and context sent to the voice agent are not covered by Happy's end-to-end encryption or zero-knowledge architecture. Happy's server does not proxy this audio or context. For Happy-managed voice, it authenticates your Happy account, checks usage limits, and obtains a voice-session token; it does not check or know about your subscription. It processes account, agent, conversation, and voice-usage metadata for that purpose.
 - **Pseudonymous Voice Identifier**: For Happy-managed voice, Happy gives ElevenLabs a stable pseudonymous identifier derived from your Happy account ID using HMAC-SHA-256. This lets ElevenLabs apply per-user voice limits without using your raw Happy account ID as the voice user ID. The identifier can still link your voice sessions to one another.
 - **Direct Connection**: If you configure your own ElevenLabs agent and choose to bypass Happy's token flow, Happy bypasses its managed token and usage-limit flow. The selected ElevenLabs agent still receives the voice audio and context described above.
 
 ## What We Don't Collect
 - Your actual code or conversation content sent through Happy's encrypted synchronization service (we can't decrypt it). This does not include voice audio or context you choose to send directly to ElevenLabs during an active voice session.
 - Personal information contained in encrypted messages, because we cannot decrypt those messages. If you use voice, ElevenLabs may receive personal information that you include in voice audio or context.
-- Device information beyond anonymous IDs
-- Location data
+- Your location. Analytics doesn't use your IP address for location (see "Analytics" above).
 
 ## How We Use Data
 
@@ -95,7 +107,7 @@ You have the right to:
 We share data with service providers only as needed to provide the features described in this policy:
 
 - **Expo**: push notification delivery
-- **PostHog**: the anonymous analytics described above
+- **PostHog**: the usage analytics described above
 - **RevenueCat**: subscription management
 - **ElevenLabs**: the optional voice-agent service and voice-usage measurement. On native apps, voice media uses ElevenLabs' LiveKit/WebRTC transport; the web client uses ElevenLabs' WebSocket-based SDK.
 

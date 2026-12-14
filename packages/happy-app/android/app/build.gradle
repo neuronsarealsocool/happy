@@ -100,8 +100,8 @@ android {
         applicationId 'com.ex3ndr.happy'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 20260916
-        versionName "2.0.2"
+        versionCode 20261214
+        versionName "2.0.3"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
         manifestPlaceholders = [

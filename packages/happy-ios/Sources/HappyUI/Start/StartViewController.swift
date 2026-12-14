@@ -1,0 +1,254 @@
+#if canImport(UIKit)
+import HappyAnalytics
+import HappyCore
+import HappyLayout
+import UIKit
+
+/// The first screen, shown while the phone has no Happy account and no
+/// agent connection; Android's (ui/start). It is also Connect's, from the
+/// account menu and Settings (`AccountAdding.connect`), with Close at the
+/// top left. The standard bar, clear over Grain Gradient, has ⋯ at the
+/// right (`StartMenu`: the other self-hosted ways in, then Get help).
+/// Desktop's welcome slides (`StartGalleryView.startSlides`), what Happy
+/// is, are in the middle. Desktop comes first: Get started opens Open
+/// Happy on your computer (`InstallDesktopViewController`), where the
+/// computer shows a code for Local or Happy Cloud alike, and where Continue
+/// on this phone opens Happy Cloud's sign-in for someone without one.
+/// Under Get started, after a faint "or", Scan QR code opens the scanner
+/// straight away (`AccountAdding.begin`): `HappyScan` routes whatever it
+/// reads, a computer's code, a team server's or a Happy Cloud invite.
+/// `StartLayout` places it all.
+final class StartViewController: UIViewController {
+    enum Colors {
+        static let grain = GrainPalette(
+            back: dynamic(0x06050F, 0xF4F2FF),
+            colors: [dynamic(0x4338CA, 0x818CF8), dynamic(0x7C3AED, 0xC4B5FD), dynamic(0x1D4ED8, 0x93C5FD), dynamic(0x2A00FF, 0xA78BFA)]
+        )
+        static let text = UIColor(Palette.startText)
+
+        private static func dynamic(_ dark: UInt32, _ light: UInt32) -> UIColor {
+            UIColor { $0.userInterfaceStyle == .dark ? rgb(dark) : rgb(light) }
+        }
+
+        private static func rgb(_ value: UInt32) -> UIColor {
+            UIColor(red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255, blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+        }
+    }
+
+    private let context: AppContext
+    private let gradient = GrainGradientView(palette: Colors.grain)
+    private let scroll = UIScrollView()
+    private let gallery = StartGalleryView(slides: StartGalleryView.startSlides)
+    private let start = RoundButton(title: Strings.Start.getStarted)
+    /// Between Start and Scan QR code, faint.
+    private let or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
+    /// Scan QR code: Start's size in regular glass, the secondary action
+    /// beside the filled one.
+    private let scan = RoundButton(title: Strings.Onboarding.scanButton)
+    private lazy var more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [
+        UIDeferredMenuElement.uncached { [weak self] done in
+            guard let self else { return done([]) }
+            done(StartMenu.items(context: context, from: self, busy: busy) { [weak self] in self?.busy = $0 })
+        }
+    ]))
+    /// Connect's Close: shown at the top left when set.
+    var onClose: (() -> Void)? {
+        didSet { if isViewLoaded { updateClose() } }
+    }
+    private var busy = false {
+        didSet { scan.isLoading = busy; start.isEnabled = !busy; more.isEnabled = !busy }
+    }
+
+    init(context: AppContext) {
+        self.context = context
+        super.init(nibName: nil, bundle: nil)
+        followsTextSize()
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.accessibilityIdentifier = "start"
+        gradient.frame = view.bounds
+        gradient.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(gradient)
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.showsVerticalScrollIndicator = false
+        scroll.alwaysBounceVertical = false
+        view.addSubview(scroll)
+        start.accessibilityIdentifier = "start-button"
+        start.onTap = { [weak self] in self?.next() }
+        gallery.accessibilityIdentifier = "start-slides"
+        scroll.addSubview(gallery)
+        scroll.addSubview(start)
+        or.string = Strings.Start.or
+        or.accessibilityIdentifier = "start-or"
+        scroll.addSubview(or)
+        scan.glass = .regular
+        scan.label.color = Palette.startText
+        scan.spinner.color = Colors.text
+        scan.accessibilityIdentifier = "start-scan"
+        scan.onTap = { [weak self] in self?.startScan() }
+        scroll.addSubview(scan)
+        let bar = UINavigationBarAppearance()
+        bar.configureWithTransparentBackground()
+        navigationItem.standardAppearance = bar
+        navigationItem.scrollEdgeAppearance = bar
+        navigationItem.compactAppearance = bar
+        minimalBackButton()
+        more.accessibilityLabel = Strings.Start.more
+        more.accessibilityIdentifier = "start-more"
+        navigationItem.rightBarButtonItem = more
+        updateClose()
+    }
+
+    private func updateClose() {
+        navigationItem.leftBarButtonItem = onClose.map { close in
+            let item = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { _ in close() })
+            item.accessibilityIdentifier = "start-close"
+            return item
+        }
+    }
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .portraitOnPhone }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        turnsUprightOnPhone()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if onClose != nil { Analytics.shared.screenViewed(.accountAdd) }
+        Analytics.shared.onboardingStepViewed(.welcome, on: self)
+        gallery.isRunning = true
+        // Happy Cloud's sign-in opens on the liquid metal cloud.
+        LiquidMetalView.prepare()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        gallery.isRunning = false
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        Analytics.shared.onboardingStepLeft(self)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let bounds = view.bounds
+        var insets = view.safeAreaInsets
+        if let bar = navigationController?.navigationBar, !bar.isHidden { insets.top = max(0, insets.top - bar.frame.height) }
+        let layout = Self.layout(size: bounds.size, safeArea: LayoutInsets(insets), start: start, scan: scan, or: or,
+                                 slides: gallery.slides, dots: gallery.dotsSize)
+        scroll.frame = bounds
+        scroll.contentSize = CGSize(width: bounds.width, height: insets.top + layout.contentHeight + insets.bottom)
+        gallery.setLayoutFrame(layout.gallery)
+        gallery.apply(layout)
+        start.frame = layout.button
+        or.setLayoutFrame(layout.separator)
+        scan.setLayoutFrame(layout.cloud)
+    }
+
+    private static func layout(size: CGSize, safeArea: LayoutInsets, start: RoundButton, scan: RoundButton, or: StyledLabel,
+                               slides: [StartLayout.Slide], dots: CGSize) -> StartLayout {
+        StartLayout(size: size, safeArea: safeArea, button: start.layout(width: StartLayout.Metrics.buttonMinWidth).size,
+                    cloud: scan.layout(width: StartLayout.Metrics.buttonMinWidth).size,
+                    separator: or.measurable.size(fitting: .greatestFiniteMagnitude),
+                    slides: slides, dots: dots)
+    }
+
+    /// The first screen's pieces, measured and never shown, for the next
+    /// screen to line up with it (Happy Cloud's welcome). Installed hidden,
+    /// so they measure at the person's text size.
+    @MainActor
+    final class Reference {
+        private let slides = StartGalleryView.Measure()
+        private let start = RoundButton(title: Strings.Start.getStarted)
+        private let scan = RoundButton(title: Strings.Onboarding.scanButton)
+        private let or = StyledLabel(style: TextStyles.startSeparator, color: Palette.startTextFaint, lines: 1, alignment: .center)
+
+        init() { or.string = Strings.Start.or }
+
+        func install(in view: UIView) {
+            for piece in slides.labels.flatMap({ [$0.title, $0.body] }) + [start, scan, or] as [UIView] {
+                piece.isHidden = true
+                piece.isAccessibilityElement = false
+                piece.accessibilityElementsHidden = true
+                view.addSubview(piece)
+            }
+        }
+
+        /// The first screen's layout in a window this big.
+        func layout(size: CGSize, safeArea: LayoutInsets) -> StartLayout {
+            StartViewController.layout(size: size, safeArea: safeArea, start: start, scan: scan, or: or,
+                                       slides: slides.slides, dots: slides.dotsSize)
+        }
+
+        /// The first screen's art square and title top in `view`, under
+        /// the same bar: where every step after it puts its own, so the
+        /// mark never moves through onboarding.
+        func hero(in view: UIView, bar: UINavigationBar?) -> (art: CGRect, title: CGFloat) {
+            var insets = view.safeAreaInsets
+            if let bar, !bar.isHidden { insets.top = max(0, insets.top - bar.frame.height) }
+            return InstallDesktopLayout.hero(layout(size: view.bounds.size, safeArea: LayoutInsets(insets)))
+        }
+    }
+
+    /// Open Happy on your computer: its code, or Continue on this phone.
+    private func next() {
+        Analytics.shared.onboardingWayChosen(.myComputer)
+        navigationController?.pushViewController(InstallDesktopViewController(context: context), animated: true)
+    }
+
+    /// The scanner; whatever it reads, `HappyScan` routes.
+    private func startScan() {
+        guard !busy else { return }
+        Analytics.shared.onboardingWayChosen(.scanCode)
+        AccountAdding.begin(context: context, from: self) { [weak self] in self?.busy = $0 }
+    }
+}
+
+/// ⋯'s menu on the first screen and the screen after Start: the
+/// self-hosted ways in besides scanning (`AccountAdding`), and help.
+@MainActor
+enum StartMenu {
+    static func items(context: AppContext, from controller: UIViewController, busy: Bool, setBusy: @escaping (Bool) -> Void) -> [UIMenuElement] {
+        let enabled: UIMenuElement.Attributes = busy ? .disabled : []
+        let ways = AccountAdding.otherWays(context: context, from: controller, busy: setBusy).map { way in
+            let action = UIAction(title: way.title, image: UIImage(systemName: way.symbol), attributes: enabled) { [weak controller] _ in
+                // Enter link is Scan QR code's other half, a way chosen on
+                // Start. Restore and the relay server are neither clearly
+                // a team server nor self-hosted, so they choose no way.
+                if way.symbol == "link", controller is StartViewController { Analytics.shared.onboardingWayChosen(.scanCode) }
+                way.run()
+            }
+            if way.symbol == "server.rack" { action.subtitle = context.customServerHost ?? Strings.Onboarding.settingsServerDefault }
+            return action
+        }
+        return [UIMenu(options: .displayInline, children: ways), help(from: controller)]
+    }
+
+    /// Get help, on its own: the menu's last part, and all of Happy Cloud's
+    /// sign-in's ⋯ (`helpButton`).
+    static func help(from controller: UIViewController) -> UIMenu {
+        UIMenu(options: .displayInline, children: [
+            UIAction(title: Strings.Onboarding.getHelp, image: UIImage(systemName: "questionmark.circle")) { [weak controller] _ in
+                guard let controller else { return }
+                Alerts.help(on: controller)
+            },
+        ])
+    }
+
+    /// A bar's ⋯ with Get help alone, for a screen with no other ways in.
+    static func helpButton(from controller: UIViewController, identifier: String) -> UIBarButtonItem {
+        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [help(from: controller)]))
+        more.accessibilityLabel = Strings.Start.more
+        more.accessibilityIdentifier = identifier
+        return more
+    }
+}
+#endif

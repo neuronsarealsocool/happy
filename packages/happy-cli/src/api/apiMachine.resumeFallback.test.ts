@@ -79,6 +79,19 @@ describe('resume-happy-session fallback payload', () => {
         } as any);
     });
 
+    it('restricts Cloud launch to Codex and never forwards caller credentials or shell overrides', async () => {
+        const spawnSession = vi.fn(async () => ({ type: 'success' as const, sessionId: 'cloud' }));
+        const client = new ApiMachineClient('fake-token', makeMachine());
+        client.setRPCHandlers({ spawnSession, stopSession: vi.fn(), requestShutdown: vi.fn() });
+        const launch = handlers.get('spawn-codex-cloud')!;
+        await launch({ directory: '/repo', agent: 'claude', token: 'no', environmentVariables: { PATH: 'no' } });
+        expect(spawnSession).toHaveBeenCalledWith({
+            directory: '/repo', agent: 'codex', approvedNewDirectoryCreation: false, codexCloud: {},
+        });
+        await expect(launch({ directory: '/repo', environment: 'env;run' })).rejects.toThrow();
+        expect(spawnSession).toHaveBeenCalledTimes(1);
+    });
+
     it('forwards a well-formed fallback so untracked sessions can resume', async () => {
         await handlers.get('resume-happy-session')!({ sessionId: 'session-1', fallback: validFallback });
         expect(resumeSession).toHaveBeenCalledWith('session-1', expect.objectContaining({ fallback: validFallback }));

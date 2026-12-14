@@ -3,13 +3,12 @@
 # dependencies
 node_modules/
 
-# Expo
-.expo/
+# build output
 dist/
+.expo/
 web-build/
 expo-env.d.ts
-/ios
-/android
+.metro-health-check*
 /packages/happy-app/ios
 /packages/happy-app/android
 
@@ -21,9 +20,6 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
-
-# Metro
-.metro-health-check*
 
 # debug
 npm-debug.*
@@ -55,7 +51,7 @@ CLAUDE.md
 
 # Local dev environments
 .environments/
-environments/data/
+packages/dev-environments/data/
 
 # Development planning notes (keep local, don't commit)
 notes/

@@ -1,4 +1,4 @@
-const { execSync } = require('child_process');
+const { execFileSync, execSync } = require('child_process');
 
 // Apply patches to node_modules
 require('../patches/fix-pglite-prisma-bytes.cjs');
@@ -15,6 +15,9 @@ if (process.env.SKIP_HAPPY_WIRE_BUILD === '1') {
   process.exit(0);
 }
 
-execSync('pnpm --filter @slopus/happy-wire build', {
-  stdio: 'inherit',
-});
+// A global pnpm on PATH can be a different major than the one installing the workspace.
+if (process.env.npm_execpath && /pnpm\.[cm]?js$/i.test(process.env.npm_execpath)) {
+  execFileSync(process.execPath, [process.env.npm_execpath, '--filter', '@slopus/happy-wire', 'build'], { stdio: 'inherit' });
+} else {
+  execSync('pnpm --filter @slopus/happy-wire build', { stdio: 'inherit' });
+}

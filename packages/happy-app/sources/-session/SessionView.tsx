@@ -1385,14 +1385,14 @@ export function SessionViewLoaded({
             placeholder={t('session.inputPlaceholder')}
             sessionId={sessionId}
             permissionMode={permissionMode}
-            onPermissionModeChange={isRigPermissionSelectionEnabled(session.metadata) ? updatePermissionMode : undefined}
+            onPermissionModeChange={!session.metadata?.codexCloud && isRigPermissionSelectionEnabled(session.metadata) ? updatePermissionMode : undefined}
             availableModes={availableModes}
             modelMode={modelMode}
             availableModels={availableModels}
-            onModelModeChange={isRigModelSelectionEnabled(session.metadata) ? updateModelMode : undefined}
+            onModelModeChange={!session.metadata?.codexCloud && isRigModelSelectionEnabled(session.metadata) ? updateModelMode : undefined}
             effortLevel={effortLevel}
             availableEffortLevels={availableEffortLevels}
-            onEffortLevelChange={isRigReasoningSelectionEnabled(session.metadata) ? updateEffortLevel : undefined}
+            onEffortLevelChange={!session.metadata?.codexCloud && isRigReasoningSelectionEnabled(session.metadata) ? updateEffortLevel : undefined}
             metadata={session.metadata}
             connectionStatus={connectionStatus}
             blockSend={isRig && session.thinking && session.metadata?.capabilities?.steering !== true}
@@ -1439,6 +1439,11 @@ export function SessionViewLoaded({
     const input = (
         <>
             {inactiveHint}
+            {session.metadata?.codexCloud && (
+                <Text numberOfLines={1} style={{ color: theme.colors.textSecondary, fontSize: 13, textAlign: 'center', paddingVertical: 4 }}>
+                    Codex Cloud{session.metadata.codexCloud.environment ? ' / ' + session.metadata.codexCloud.environment : ''}
+                </Text>
+            )}
             {showBottomDockDetails && visibleAgentGoal && (
                 <CenteredInputWidth horizontalPadding={sessionInputHorizontalPadding}>
                     <AgentGoalBar

@@ -107,6 +107,7 @@ export const ResumeFallbackSchema = z.object({
         flavor: z.string().nullish(),
         claudeSessionId: z.string().optional(),
         codexThreadId: z.string().optional(),
+        codexCloud: z.object({ environment: z.string().regex(/^[\w.-]{1,160}$/).optional() }).optional(),
     }).passthrough(),
     metadataVersion: z.number().int().nonnegative(),
     agentStateVersion: z.number().int().nonnegative(),
@@ -180,6 +181,23 @@ export class ApiMachineClient {
         requestShutdown
     }: MachineRpcHandlers) {
         this.resumeSessionHandler = resumeSession ?? null;
+
+        // A separate method fails closed on older daemons instead of running a cloud prompt locally.
+        this.rpcHandlerManager.registerHandler('spawn-codex-cloud', async (params: unknown) => {
+            const request = z.object({
+                directory: z.string().min(1),
+                approvedNewDirectoryCreation: z.boolean().default(false),
+                environment: z.string().regex(/^[\w.-]{1,160}$/).optional(),
+                modelMode: z.string().regex(/^[\w.-]{1,100}$/).optional(),
+            }).parse(params);
+            return spawnSession({
+                directory: request.directory,
+                approvedNewDirectoryCreation: request.approvedNewDirectoryCreation,
+                agent: 'codex',
+                modelMode: request.modelMode,
+                codexCloud: { environment: request.environment },
+            });
+        });
 
         // Register spawn session handler
         this.rpcHandlerManager.registerHandler('spawn-happy-session', async (params: any) => {

@@ -127,6 +127,19 @@ describe('parseResumeCommandArgs', () => {
 });
 
 describe('buildResumeLaunch', () => {
+    it('never sends a Cloud thread to local app-server on resume', () => {
+        const thread = '019ccca5-726b-7c61-b914-16de27dfab6e';
+        const launch = buildResumeLaunch({
+            id: 'session-1', active: false,
+            metadata: {
+                path: '/repo', flavor: 'codex', codexThreadId: thread, codexCloud: { environment: 'env_1' },
+                host: 'localhost', homeDir: '/tmp', happyHomeDir: '/tmp/.happy',
+                happyLibDir: '/tmp/happy', happyToolsDir: '/tmp/happy/tools',
+            },
+        });
+        expect(launch.args).toEqual(['codex', '--resume', thread, '--cloud', '--env', 'env_1']);
+    });
+
     it('builds a Codex resume command', () => {
         expect(buildResumeLaunch({
             id: 'session-1',

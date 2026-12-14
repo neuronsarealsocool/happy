@@ -198,6 +198,7 @@ export interface SpawnSessionOptions {
      * session attaches to an app-server thread created by fork / duplicate.
      */
     resumeCodexThreadId?: string;
+    codexCloud?: { environment?: string };
     /** Happy session id this fork was branched from (lineage). */
     parentSessionId?: string;
     /** Happy message id used as the rewind point (only set for "duplicate"). */
@@ -266,6 +267,13 @@ export async function machineSpawnNewSession(options: SpawnSessionOptions): Prom
     const { machineId, directory, approvedNewDirectoryCreation = false, token, agent, permissionMode, modelMode, effortLevel, clientRequestId, providerId, modelId, effort, happyAgentTarget, resumeClaudeSessionId, resumeCodexThreadId, parentSessionId, forkedFromMessageId, isSideChat } = options;
 
     try {
+        if (agent === 'codex' && options.codexCloud) {
+            const request = { directory, approvedNewDirectoryCreation, environment: options.codexCloud.environment, modelMode };
+            const result = await apiSocket.machineRPC<SpawnSessionResult, typeof request>(
+                machineId, 'spawn-codex-cloud', request,
+            );
+            return normalizeSpawnSessionResult(result);
+        }
         if (agent === 'rig' && !clientRequestId) {
             throw new Error('Rig session creation requires a client request ID');
         }

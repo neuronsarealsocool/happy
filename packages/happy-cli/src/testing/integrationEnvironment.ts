@@ -3,7 +3,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..');
-const ENVIRONMENTS_MODULE_URL = pathToFileURL(join(REPO_ROOT, 'environments', 'environments.ts')).href;
+const ENVIRONMENTS_MODULE_URL = pathToFileURL(join(REPO_ROOT, 'packages', 'dev-environments', 'environments.ts')).href;
 
 export type EnvironmentTemplate = 'authenticated-empty' | 'empty';
 
@@ -12,13 +12,11 @@ export type IntegrationEnvironment = {
     envDir: string;
     projectPath: string;
     serverPort: number;
-    expoPort: number;
 };
 
 type EnvironmentConfig = {
     projectPath: string;
     serverPort: number;
-    expoPort: number;
 };
 
 type EnvironmentsModule = {
@@ -58,7 +56,6 @@ export async function createIntegrationEnvironment(options?: { template?: Enviro
             envDir: environments.getEnvironmentDir(name),
             projectPath: config.projectPath,
             serverPort: config.serverPort,
-            expoPort: config.expoPort,
         };
     } catch (error) {
         try {
@@ -75,7 +72,6 @@ export async function createIntegrationEnvironment(options?: { template?: Enviro
 
 export function applyEnvironmentToProcess(env: IntegrationEnvironment) {
     process.env.HAPPY_SERVER_URL = `http://localhost:${env.serverPort}`;
-    process.env.HAPPY_WEBAPP_URL = `http://localhost:${env.expoPort}`;
     process.env.HAPPY_HOME_DIR = join(env.envDir, 'cli', 'home');
     process.env.HAPPY_PROJECT_DIR = env.projectPath;
     process.env.HAPPY_VARIANT = 'dev';

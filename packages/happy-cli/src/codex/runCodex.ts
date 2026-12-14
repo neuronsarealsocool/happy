@@ -2,7 +2,8 @@ import { render } from "ink";
 import React from "react";
 import { ApiClient } from '@/api/api';
 import { CodexAppServerClient } from './codexAppServerClient';
-import type { ReasoningEffort } from './codexAppServerTypes';
+import type { EventMsg, ReasoningEffort } from './codexAppServerTypes';
+import { runCloudTurn } from './cloud';
 import { CodexPermissionHandler } from './utils/permissionHandler';
 import { ReasoningProcessor } from './utils/reasoningProcessor';
 import { DiffProcessor } from './utils/diffProcessor';
@@ -81,7 +82,7 @@ function hasCodexSubagentReference(message: Record<string, unknown>): boolean {
     return false;
 }
 
-const DEFAULT_CODEX_MODEL = 'gpt-5.6-sol';
+const DEFAULT_CODEX_MODEL = 'gpt-6.1-sol';
 const DEFAULT_CODEX_EFFORT: ReasoningEffort = 'medium';
 // Codex's app-server protocol requires a concrete approval policy and sandbox
 // on every turn, so unlike Claude there is no "send nothing" here. This is the
@@ -99,13 +100,14 @@ export async function runCodex(opts: {
     startedBy?: 'daemon' | 'terminal';
     noSandbox?: boolean;
     resumeThreadId?: string;
+    codexCloud?: { environment?: string };
     permissionMode?: PermissionMode;
     model?: string;
     effort?: ReasoningEffort;
 }): Promise<void> {
     // Early check: ensure Codex CLI is installed before proceeding
     try {
-        execSync('codex --version', { encoding: 'utf8', stdio: 'pipe', windowsHide: true });
+        if (!opts.codexCloud) execSync('codex --version', { encoding: 'utf8', stdio: 'pipe', windowsHide: true });
     } catch {
         console.error('\n\x1b[1m\x1b[33mCodex CLI is not installed\x1b[0m\n');
         console.error('Please install Codex CLI using one of these methods:\n');
@@ -172,7 +174,12 @@ export async function runCodex(opts: {
         ...(isSideChat ? { isSideChat: true } : {}),
     });
 
-    const skillCommands = await discoverCodexSkillCommands();
+    let cloudThread = opts.codexCloud ? opts.resumeThreadId : undefined;
+    if (opts.codexCloud) {
+        metadata.codexCloud = opts.codexCloud;
+        metadata.codexThreadId = cloudThread;
+    }
+    const skillCommands = opts.codexCloud ? [] : await discoverCodexSkillCommands();
     if (skillCommands.length > 0) {
         metadata.skills = skillCommands;
         metadata.slashCommands = Array.from(new Set([...(metadata.slashCommands ?? []), ...skillCommands]));
@@ -274,7 +281,7 @@ export async function runCodex(opts: {
     // Use shared PermissionMode type from api/types for cross-agent compatibility
     const remoteModeState = new CodexRemoteModeState({
         permissionMode: initialPermissionMode,
-        model: opts.model ?? DEFAULT_CODEX_MODEL,
+        model: opts.model ?? (opts.codexCloud ? undefined : DEFAULT_CODEX_MODEL),
         effort: opts.effort ?? DEFAULT_CODEX_EFFORT,
     });
     let currentAppendSystemPrompt: string | undefined = undefined;
@@ -431,7 +438,7 @@ export async function runCodex(opts: {
 
                 // Request interruption, then force-restart Codex app-server if
                 // it doesn't settle quickly (long-running shell commands).
-                if (client) {
+                if (client && !opts.codexCloud) {
                     const abortResult = await client.abortTurnWithFallback({
                         gracePeriodMs: 3000,
                         forceRestartOnTimeout: true,
@@ -501,7 +508,7 @@ export async function runCodex(opts: {
             }
 
             // Stop Happy MCP server
-            happyServer.stop();
+            happyServer?.stop();
 
             logger.debug('[Codex] Session termination complete, exiting');
             process.exit(0);
@@ -682,7 +689,7 @@ export async function runCodex(opts: {
     });
 
     // Event handler: same EventMsg types as the legacy MCP server — no changes needed
-    client.setEventHandler((msg) => {
+    const handleEvent = (msg: EventMsg) => {
         logger.debug(`[Codex] Event: ${JSON.stringify(msg)}`);
         const isSubagentScopedEvent = hasCodexSubagentReference(msg as Record<string, unknown>);
 
@@ -805,10 +812,11 @@ export async function runCodex(opts: {
                 session.sendSessionProtocolMessage(envelope);
             }
         }
-    });
+    };
+    client.setEventHandler(handleEvent);
 
-    // Start Happy MCP server (HTTP) and prepare STDIO bridge config for Codex
-    const happyServer = await startHappyServer(session);
+    // Cloud has no access to a local MCP bridge.
+    const happyServer = opts.codexCloud ? null : await startHappyServer(session);
     // Launch the bridge via `node <path>` (rather than relying on the .mjs shebang)
     // so it works on Windows, where Windows can't execute shebang scripts directly.
     // codex would otherwise fail to start the MCP server, the change_title tool would
@@ -817,7 +825,7 @@ export async function runCodex(opts: {
     const mcpServers = {
         happy: {
             command: process.execPath,
-            args: ['--no-warnings', '--no-deprecation', bridgeEntrypoint, '--url', happyServer.url]
+            args: ['--no-warnings', '--no-deprecation', bridgeEntrypoint, '--url', happyServer?.url ?? '']
         }
     } as const;
     let first = true;
@@ -825,10 +833,10 @@ export async function runCodex(opts: {
 
     try {
         logger.debug('[codex]: client.connect begin');
-        await client.connect();
+        if (!opts.codexCloud) await client.connect();
         logger.debug('[codex]: client.connect done');
 
-        if (opts.resumeThreadId) {
+        if (opts.resumeThreadId && !opts.codexCloud) {
             await resumeExistingThread({
                 client,
                 session,
@@ -844,7 +852,7 @@ export async function runCodex(opts: {
         }
 
         const forkCodexThreadId = process.env.HAPPY_FORK_CODEX_THREAD_ID;
-        if (!reconnectSessionId && forkCodexThreadId) {
+        if (!opts.codexCloud && !reconnectSessionId && forkCodexThreadId) {
             // Side chats inherit the forked thread's context inside the model
             // (thread/fork copies it), but we deliberately do NOT replay the
             // pre-fork history into the UI: a side chat starts empty from the
@@ -905,6 +913,7 @@ export async function runCodex(opts: {
             if (isCodexClearText(message.message)) {
                 logger.debug('[Codex] Handling /clear command - resetting Codex thread state');
                 client.clearThreadState();
+                cloudThread = undefined;
                 currentTurnId = null;
                 codexStartedSubagents = new Set<string>();
                 codexActiveSubagents = new Set<string>();
@@ -940,6 +949,35 @@ export async function runCodex(opts: {
             }
 
             try {
+                if (opts.codexCloud) {
+                    const signal = abortController.signal;
+                    handleEvent({ type: 'task_started' });
+                    try {
+                        const images = await prepareCodexImageInputItems(message.attachments, { sessionId: session.sessionId });
+                        if (images.skipped) throw new Error('Only image attachments are supported in Codex Cloud. No prompt was submitted.');
+                        await runCloudTurn({
+                            prompt: message.message,
+                            threadId: cloudThread,
+                            model: message.mode.model,
+                            environment: opts.codexCloud.environment,
+                            images: images.inputItems.flatMap(item => item.type === 'localImage' ? [item.path] : []),
+                            signal,
+                            onThread: id => {
+                                cloudThread = id;
+                                session.updateMetadata(meta => ({ ...meta, codexCloud: opts.codexCloud, codexThreadId: id }));
+                            },
+                            onMessage: (text, id) => handleEvent({ type: 'agent_message', message: text, item_id: id }),
+                        });
+                        handleEvent({ type: 'task_complete' });
+                    } catch (error) {
+                        const reason = signal.aborted
+                            ? 'Disconnected. The remote task may still be running. Check Codex Cloud before retrying.'
+                            : error instanceof Error ? error.message : 'Could not connect.';
+                        handleEvent({ type: 'agent_message', message: 'Codex Cloud: ' + reason });
+                        handleEvent({ type: 'turn_aborted' });
+                    }
+                    continue;
+                }
                 // Map permission mode to approval policy and sandbox.
                 // With app-server, these are per-turn — no restart needed on mode change.
                 const sandboxManagedByHappy = client.sandboxEnabled;
@@ -1066,7 +1104,7 @@ export async function runCodex(opts: {
         logger.debug('[codex]: client.disconnect done');
         // Stop Happy MCP server
         logger.debug('[codex]: happyServer.stop');
-        happyServer.stop();
+        happyServer?.stop();
 
         // Clean up ink UI
         if (process.stdin.isTTY) {
