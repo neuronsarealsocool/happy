@@ -9,6 +9,7 @@ import { MarkdownView } from '@/components/markdown/MarkdownView';
 import { NativeOptionsPicker } from '@/components/NativeOptionsPicker';
 import { canEmbedSessionPreviewUrl, isLoopbackPreviewHost, type SessionPreviewTarget, type SessionPreviewViewport } from '@/utils/sessionPreviewTargets';
 import { registerSessionPreview, type RightPaneMode } from '@/-session/sessionPreviewStore';
+import { browserAddress, navigate, openHtmlSite, projectRelativePath, type BrowserFrameHistory } from '@/desktopPreview/browser';
 
 type PreviewPaneProps = {
     sessionId: string;
@@ -46,6 +47,7 @@ export const PreviewPane = React.memo(function PreviewPane({
     const { theme } = useUnistyles();
     const [reloadKey, setReloadKey] = React.useState(0);
     const [addressText, setAddressText] = React.useState('');
+    const [frame, setFrame] = React.useState<BrowserFrameHistory>({ entries: [], index: -1 });
     const [viewport, setViewport] = React.useState<SessionPreviewViewport>(target?.preferredViewport ?? 'responsive');
     const [mobileDeviceId, setMobileDeviceId] = React.useState<MobileDeviceId>('iphone-15');
     const [mobileOrientation, setMobileOrientation] = React.useState<MobileOrientation>('portrait');
@@ -54,13 +56,16 @@ export const PreviewPane = React.memo(function PreviewPane({
     const canEmbedUrl = canPreview && target.kind === 'url' && canEmbedPreviewUrl(target.uri);
     const localPreviewDenied = canEmbedUrl && localPreviewPermission === 'denied';
 
+    const revision = reloadKey + ':' + refreshSignal;
+
     React.useEffect(() => {
-        setReloadKey((current) => current + 1);
-    }, [refreshSignal, target?.id]);
+        setFrame({ entries: [], index: -1 });
+    }, [sessionId]);
 
     React.useEffect(() => {
         setAddressText(target?.kind === 'url' ? target.uri : '');
-    }, [target?.kind, target?.uri]);
+        setFrame(current => target?.kind === 'url' ? navigate(current, target.uri) : { entries: [], index: -1 });
+    }, [sessionId, target?.kind, target?.uri]);
 
     React.useEffect(() => {
         setViewport(target?.preferredViewport ?? 'responsive');
@@ -71,7 +76,7 @@ export const PreviewPane = React.memo(function PreviewPane({
     }, [target]);
 
     const handleAddressSubmit = React.useCallback(() => {
-        const uri = normalizeAddressInput(addressText);
+        const uri = browserAddress(addressText);
         if (!uri) return;
         registerSessionPreview(sessionId, {
             uri,
@@ -80,6 +85,13 @@ export const PreviewPane = React.memo(function PreviewPane({
             preferredViewport: viewport,
         });
     }, [addressText, sessionId, viewport]);
+
+    const goTo = (index: number) => {
+        const uri = frame.entries[index];
+        if (!uri) return;
+        setFrame({ ...frame, index });
+        registerSessionPreview(sessionId, { uri, title: titleForAddress(uri), kind: 'url', preferredViewport: viewport });
+    };
 
     const mobileDevice = MOBILE_DEVICES.find((device) => device.id === mobileDeviceId) ?? MOBILE_DEVICES[0];
 
@@ -125,9 +137,16 @@ export const PreviewPane = React.memo(function PreviewPane({
 
             {mode === 'preview' ? (
                 <View style={styles.addressBar}>
+                    {frame.entries.length > 1 && (
+                        <>
+                            <IconButton icon="arrow-back" label="Back" disabled={frame.index <= 0} onPress={() => goTo(frame.index - 1)} />
+                            <IconButton icon="arrow-forward" label="Forward" disabled={frame.index >= frame.entries.length - 1} onPress={() => goTo(frame.index + 1)} />
+                        </>
+                    )}
                     <View style={styles.addressInputWrap}>
-                        <Ionicons name="lock-closed-outline" size={13} color={theme.colors.textSecondary} />
+                        <Ionicons name={target?.kind === 'file' ? 'document-outline' : 'globe-outline'} size={13} color={theme.colors.textSecondary} />
                         <TextInput
+                            accessibilityLabel="Preview address"
                             value={addressText}
                             onChangeText={setAddressText}
                             onSubmitEditing={handleAddressSubmit}
@@ -142,7 +161,7 @@ export const PreviewPane = React.memo(function PreviewPane({
                         />
                     </View>
                     <IconButton
-                        icon="arrow-forward"
+                        icon="return-down-back"
                         label="Go to address"
                         onPress={handleAddressSubmit}
                     />
@@ -210,7 +229,7 @@ export const PreviewPane = React.memo(function PreviewPane({
                     <MobilePreviewFrame
                         device={mobileDevice}
                         orientation={mobileOrientation}
-                        reloadKey={`${target.id}:${reloadKey}`}
+                        reloadKey={`${target.id}:${revision}`}
                         uri={target.uri}
                         title={target.title}
                         onHome={() => setReloadKey((current) => current + 1)}
@@ -218,7 +237,7 @@ export const PreviewPane = React.memo(function PreviewPane({
                 ) : (
                     <View style={styles.webFrameWrap}>
                         <PreviewIframe
-                            reloadKey={`${target.id}:${reloadKey}`}
+                            reloadKey={`${target.id}:${revision}`}
                             uri={target.uri}
                             title={target.title}
                         />
@@ -232,7 +251,7 @@ export const PreviewPane = React.memo(function PreviewPane({
                     onAction={handleOpenExternal}
                 />
             ) : target.kind === 'file' ? (
-                <SessionFilePreview sessionId={sessionId} projectPath={projectPath} target={target} refreshSignal={reloadKey} />
+                <SessionFilePreview key={sessionId + ':' + target.id + ':' + revision} sessionId={sessionId} projectPath={projectPath} target={target} />
             ) : (
                 <EmptyPreview
                     title={target.title}
@@ -267,10 +286,10 @@ function PreviewIframe({
         key: reloadKey,
         src: uri,
         title,
-        allow: 'accelerometer; camera; clipboard-read; clipboard-write; geolocation; gyroscope; microphone',
+        referrerPolicy: 'no-referrer',
         allowFullScreen: true,
         onLoad,
-        sandbox: 'allow-downloads allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts',
+        sandbox: 'allow-forms allow-popups allow-scripts',
         style: {
             display: 'block',
             border: '0',
@@ -439,15 +458,6 @@ function SimulatorButton({
     );
 }
 
-function normalizeAddressInput(input: string): string | null {
-    const trimmed = input.trim();
-    if (!trimmed) return null;
-    if (/^https?:\/\//i.test(trimmed)) return trimmed;
-    if (/^localhost(?::\d+)?(?:[/?#].*)?$/i.test(trimmed)) return `http://${trimmed}`;
-    if (/^(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:[/?#].*)?$/i.test(trimmed)) return `http://${trimmed}`;
-    return `https://${trimmed}`;
-}
-
 function titleForAddress(uri: string): string {
     try {
         const url = new URL(uri);
@@ -479,23 +489,23 @@ function SessionFilePreview({
     sessionId,
     projectPath,
     target,
-    refreshSignal,
 }: {
     sessionId: string;
     projectPath?: string | null;
     target: SessionPreviewTarget;
-    refreshSignal: number;
 }) {
     const { theme } = useUnistyles();
     const [state, setState] = React.useState<
         | { kind: 'loading' }
         | { kind: 'error'; message: string }
         | { kind: 'blob'; url: string; mime: string }
+        | { kind: 'site'; url: string }
         | { kind: 'markdown'; text: string }
     >({ kind: 'loading' });
 
     React.useEffect(() => {
         let cancelled = false;
+        const controller = new AbortController();
         let objectUrl: string | null = null;
         setState({ kind: 'loading' });
 
@@ -514,14 +524,22 @@ function SessionFilePreview({
                     return;
                 }
 
-                const bytes = decodeBase64(response.content);
                 const mime = mimeForPath(readablePath);
-                if (mime === 'text/markdown' || mime === 'text/html') {
-                    const text = new TextDecoder().decode(bytes);
-                    if (mime === 'text/markdown') {
-                        setState({ kind: 'markdown', text });
+                if (mime === 'text/html' && Platform.OS === 'web') {
+                    const url = await openHtmlSite(readablePath, response.content, async path => {
+                        const result = await sessionReadFile(sessionId, path);
+                        return result.success ? result.content : undefined;
+                    }, controller.signal, () => setState({ kind: 'error', message: 'Preview disconnected. Reload to reconnect.' }));
+                    if (cancelled) return;
+                    if (url) {
+                        setState({ kind: 'site', url });
                         return;
                     }
+                }
+                const bytes = decodeBase64(response.content);
+                if (mime === 'text/markdown') {
+                    setState({ kind: 'markdown', text: new TextDecoder().decode(bytes) });
+                    return;
                 }
 
                 if (Platform.OS === 'web' && typeof Blob !== 'undefined' && typeof URL !== 'undefined') {
@@ -539,9 +557,10 @@ function SessionFilePreview({
 
         return () => {
             cancelled = true;
+            controller.abort();
             if (objectUrl) URL.revokeObjectURL(objectUrl);
         };
-    }, [projectPath, refreshSignal, sessionId, target.id, target.uri]);
+    }, [projectPath, sessionId, target.id, target.uri]);
 
     if (state.kind === 'loading') {
         return (
@@ -559,8 +578,8 @@ function SessionFilePreview({
         );
     }
 
-    if (state.kind === 'blob') {
-        if (state.mime.startsWith('image/')) {
+    if (state.kind === 'blob' || state.kind === 'site') {
+        if (state.kind === 'blob' && state.mime.startsWith('image/')) {
             return (
                 <View style={styles.webFrameWrap}>
                     <Image source={{ uri: state.url }} style={styles.previewImage} resizeMode="contain" />
@@ -570,7 +589,9 @@ function SessionFilePreview({
         return (
             <View style={styles.webFrameWrap}>
                 {React.createElement('iframe', {
-                    key: `${target.id}:${refreshSignal}`,
+                    referrerPolicy: 'no-referrer',
+                    sandbox: state.kind === 'site' ? 'allow-scripts allow-same-origin'
+                        : state.mime === 'application/pdf' ? undefined : 'allow-scripts',
                     src: state.url,
                     title: target.title,
                     style: {
@@ -617,7 +638,10 @@ function sessionReadablePath(uri: string): string {
 
 function sessionReadablePathCandidates(uri: string, projectPath?: string | null): string[] {
     const primary = sessionReadablePath(uri);
-    const candidates = [primary];
+    const relative = projectRelativePath(primary, projectPath);
+    const candidates = relative ? [relative, primary] : [primary];
+    // Don't substitute an unrelated root index.html for a missing nested site.
+    if (relative?.includes('/') && mimeForPath(relative) === 'text/html') return candidates;
     const fileName = basenameFromPath(primary);
 
     if (fileName && fileName !== primary) {
@@ -783,18 +807,22 @@ function IconButton({
     icon,
     label,
     onPress,
+    disabled = false,
 }: {
     icon: React.ComponentProps<typeof Ionicons>['name'];
     label: string;
     onPress: () => void;
+    disabled?: boolean;
 }) {
     const { theme } = useUnistyles();
     return (
         <Pressable
             accessibilityLabel={label}
+            accessibilityRole="button"
+            disabled={disabled}
             onPress={onPress}
             hitSlop={6}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.iconButton, (pressed || disabled) && styles.pressed]}
         >
             <Ionicons name={icon} size={18} color={theme.colors.textSecondary} />
         </Pressable>

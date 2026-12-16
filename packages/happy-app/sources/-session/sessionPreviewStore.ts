@@ -87,14 +87,16 @@ export const useSessionPreviewStore = create<SessionPreviewStore>((set) => ({
         set((state) => {
             const current = getSessionState(state, sessionId);
             if (current.target?.id === target.id) return state;
+            if (current.isOpen && current.target?.source === 'explicit' && target.createdAt <= current.target.createdAt) return state;
+            const refreshing = current.isOpen && current.mode === 'preview' && current.target?.uri === target.uri;
             const sessions = {
                 ...state.sessions,
                 [sessionId]: {
                     ...current,
                     target,
                     mode: 'preview' as const,
-                    isOpen: false,
-                    suppressedTargetId: target.id,
+                    isOpen: refreshing,
+                    suppressedTargetId: refreshing ? null : target.id,
                 },
             };
             savePersistedSessions(sessions);
@@ -164,7 +166,7 @@ export const useSessionPreviewStore = create<SessionPreviewStore>((set) => ({
                 return { sessions };
             }
 
-            const isShowingTarget = current.isOpen && current.mode === 'preview' && current.target?.id === target.id;
+            const isShowingTarget = current.isOpen && current.mode === 'preview' && current.target?.uri === target.uri;
             const sessions = {
                 ...state.sessions,
                 [sessionId]: isShowingTarget

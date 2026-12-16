@@ -120,7 +120,7 @@ const ALL_AGENTS: { key: AgentKey; label: string }[] = [
     { key: 'claude', label: 'claude code' },
     { key: 'codex', label: 'codex' },
     { key: 'agy', label: 'antigravity' },
-    { key: 'rig', label: 'happy' },
+    { key: 'rig', label: 'Happy Agent' },
 ];
 
 type PickerItem = {

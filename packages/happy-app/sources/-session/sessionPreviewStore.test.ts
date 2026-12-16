@@ -68,6 +68,21 @@ describe('sessionPreviewStore', () => {
         expect(useSessionPreviewStore.getState().sessions['session-1']?.refreshSignal).toBe(1);
     });
 
+    it('can toggle an explicitly opened Happy Agent link and reload the new revision', async () => {
+        const { useSessionPreviewStore: store } = await loadStore();
+        const file = { kind: 'file' as const, uri: 'site/index.html', title: 'index.html' };
+        const target = { ...file, id: 'detected', source: 'detected' as const, createdAt: 1 };
+        store.getState().registerExplicitPreview('chat', { ...file, createdAt: 2 });
+        store.getState().registerDetectedPreview('chat', target);
+        expect(store.getState().sessions.chat.isOpen).toBe(true);
+        store.getState().togglePreviewTarget('chat', target);
+        expect(store.getState().sessions.chat.isOpen).toBe(false);
+        store.getState().togglePreviewTarget('chat', target);
+        expect(store.getState().sessions.chat.refreshSignal).toBe(2);
+        store.getState().registerDetectedPreview('chat', { ...target, id: 'revision', createdAt: 3 });
+        expect(store.getState().sessions.chat).toMatchObject({ isOpen: true, target: { id: 'revision' } });
+    });
+
     it('toggles the latest preview and refreshes when opening', async () => {
         const { useSessionPreviewStore } = await loadStore();
         const target = {

@@ -15,9 +15,9 @@ export function sortRigModelsForPicker<T extends RigPickerModel>(models: readonl
         group.push(model);
         groups.set(model.providerId, group);
     }
-    const isAstra = (model: T) => model.id === 'openai/gpt-6-astra' || model.id === 'gpt-6-astra';
-    return [...groups.values()].flatMap((group) => [
-        ...group.filter(isAstra),
-        ...group.filter((model) => !isAstra(model)),
-    ]);
+    const rank = (model: T) => {
+        const match = /^(?:openai\/)?gpt-6(?:\.(\d+))?-astra$/.exec(model.id);
+        return match ? Number(match[1] ?? 0) : -1;
+    };
+    return [...groups.values()].flatMap((group) => group.sort((a, b) => rank(b) - rank(a)));
 }

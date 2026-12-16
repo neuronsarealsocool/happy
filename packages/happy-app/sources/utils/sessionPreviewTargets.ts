@@ -89,10 +89,17 @@ export function discoverPreviewTargetsInText(text: string, options?: { projectPa
         }
     }
 
-    const fileCandidates = collectMatches(text, RELATIVE_PATH_RE)
-        .concat(collectMatches(text, POSIX_PATH_RE))
-        .concat(collectMatches(text, WINDOWS_PATH_RE))
-        .map((raw) => normalizeTrailingPunctuation(raw))
+    // Avoid interpreting a suffix of a Markdown link as a second, root-level file.
+    const paths = text.replace(URL_RE, ' ').replace(/\[[^\]\n]*\]\(/g, ' ');
+    const byEnd = new Map<number, string>();
+    for (const pattern of [RELATIVE_PATH_RE, POSIX_PATH_RE, WINDOWS_PATH_RE]) {
+        for (const match of paths.matchAll(pattern)) {
+            const end = match.index + match[0].length;
+            const raw = normalizeTrailingPunctuation(match[0]);
+            if (raw.length > (byEnd.get(end)?.length ?? 0)) byEnd.set(end, raw);
+        }
+    }
+    const fileCandidates = Array.from(byEnd.values())
         .sort((a, b) => a.length - b.length);
 
     for (let i = fileCandidates.length - 1; i >= 0; i--) {
@@ -144,11 +151,13 @@ export function canEmbedSessionPreviewUrl(uri: string, currentOrigin?: string): 
     try {
         const url = new URL(uri);
         const host = url.hostname.toLowerCase();
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return false;
+        if (host === 'here.now' || host.endsWith('.here.now')) return url.origin === currentOrigin;
         if (isLoopbackPreviewHost(host) || host === 'exp.direct' || host.endsWith('.exp.direct')) {
             return true;
         }
 
-        return !!currentOrigin && url.origin === currentOrigin;
+        return url.protocol === 'https:' || url.origin === currentOrigin;
     } catch {
         return false;
     }

@@ -11,6 +11,12 @@ const config = getDefaultConfig(__dirname, {
 
 config.watchFolders = [repoRoot];
 
+const enhance = config.server.enhanceMiddleware;
+config.server.enhanceMiddleware = (middleware, server) =>
+  require('./scripts/desktopPreview.cjs').previewMiddleware(
+    enhance ? enhance(middleware, server) : middleware,
+  );
+
 // Add support for .wasm files (required by Skia for all platforms)
 // Source: https://shopify.github.io/react-native-skia/docs/getting-started/installation/
 config.resolver.assetExts.push('wasm');
@@ -19,6 +25,7 @@ config.resolver.assetExts.push('wasm');
 // Cargo writes/deletes transient files in src-tauri/target/debug/deps during
 // `tauri dev`, which crashes Metro's fallback watcher on Windows with ENOENT.
 config.resolver.blockList = [
+  /[/\\]Projects[/\\]\d{4}-\d{2}-\d{2}-[^/\\]+[/\\].*/,
   /[/\\]src-tauri[/\\]target[/\\].*/,
   /[/\\]node_modules[/\\].*[/\\]android[/\\]\.cxx[/\\].*/,
 ];

@@ -178,7 +178,8 @@ export function getClaudeModelModes(): ModelMode[] {
 
 export function getCodexModelModes(): ModelMode[] {
     return [
-        { key: 'gpt-6-astra', name: 'GPT-6 Astra', description: 'most capable', providerId: 'openai', providerName: 'OpenAI' },
+        { key: 'gpt-6.3-astra', name: 'GPT-6.3 Astra', description: null, providerId: 'openai', providerName: 'OpenAI' },
+        { key: 'gpt-6-astra', name: 'GPT-6 Astra', description: null, providerId: 'openai', providerName: 'OpenAI' },
         { key: 'gpt-5.6-sol', name: 'GPT-5.6 Sol', description: null, providerId: 'openai', providerName: 'OpenAI' },
         { key: 'gpt-5.6-terra', name: 'GPT-5.6 Terra', description: null, providerId: 'openai', providerName: 'OpenAI' },
         { key: 'gpt-5.6-luna', name: 'GPT-5.6 Luna', description: null, providerId: 'openai', providerName: 'OpenAI' },
@@ -534,6 +535,7 @@ const AGY_EFFORTS_BY_MODEL: Record<string, readonly string[]> = {
 // than one more notch — but it is a level these models accept, so the picker
 // offers it rather than deciding for you.
 const CODEX_EFFORTS_BY_MODEL: Record<string, readonly string[]> = {
+    'gpt-6.3-astra': ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
     'gpt-6-astra': ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
     'gpt-5.6-sol': ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
     'gpt-5.6-terra': ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],

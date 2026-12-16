@@ -103,7 +103,9 @@ export const SessionView = React.memo((props: { id: string }) => {
     const realtimeStatus = useRealtimeStatus();
     const isTablet = useIsTablet();
     const { width: windowWidth } = useWindowDimensions();
-    const fileDiffsSidebarEnabled = useSetting('fileDiffsSidebar');
+    // Happy Agent offers readFile independently of shell and directory browsing.
+    const fileDiffsSidebarEnabled = useSetting('fileDiffsSidebar')
+        && rigCanBrowseFiles(session?.metadata) && rigCanUseShell(session?.metadata);
     const zenMode = useLocalSetting('zenMode');
     const [headerBackdropVisible, setHeaderBackdropVisible] = React.useState(false);
 
@@ -124,7 +126,6 @@ export const SessionView = React.memo((props: { id: string }) => {
     // Base condition: can we show the right-side desktop pane at all?
     const canShowRightPane = (isRunningOnMac() || Platform.OS === 'web')
         && windowWidth >= SIDEBAR_MIN_WINDOW_WIDTH
-        && (!session || (rigCanBrowseFiles(session.metadata) && rigCanUseShell(session.metadata)))
         && isDataReady && !!session;
     const hasRightPaneContent = fileDiffsSidebarEnabled || !!previewTarget;
     const canShowSidebar = canShowRightPane && fileDiffsSidebarEnabled;

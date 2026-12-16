@@ -3,6 +3,11 @@ import { canEmbedSessionPreviewUrl, discoverPreviewTargetInText, discoverPreview
 import type { Message } from '@/sync/typesMessage';
 
 describe('session preview targets', () => {
+    it('preserves a nested Happy Agent Markdown link as one artifact', () => {
+        expect(discoverPreviewTargetsInText('[HTML preview](demo/site/index.html)', { projectPath: 'D:/App' })
+            .map(target => target.uri)).toEqual(['D:/App/demo/site/index.html']);
+    });
+
     it('detects here.now deployment links', () => {
         expect(discoverPreviewTargetInText('Deployed here: https://queued-tablet-2f9v.here.now/')).toMatchObject({
             kind: 'url',
@@ -43,11 +48,14 @@ describe('session preview targets', () => {
         });
     });
 
-    it('embeds loopback, same-origin, and Expo tunnel previews only', () => {
+    it('allows framed HTTPS pages and local development but not unsafe or known blocked addresses', () => {
         expect(canEmbedSessionPreviewUrl('http://localhost:8081')).toBe(true);
         expect(canEmbedSessionPreviewUrl('https://quiet-river.bacon.19000.exp.direct')).toBe(true);
         expect(canEmbedSessionPreviewUrl('https://happy.example/preview', 'https://happy.example')).toBe(true);
-        expect(canEmbedSessionPreviewUrl('https://example.com')).toBe(false);
+        expect(canEmbedSessionPreviewUrl('https://example.com')).toBe(true);
+        expect(canEmbedSessionPreviewUrl('https://example.here.now')).toBe(false);
+        expect(canEmbedSessionPreviewUrl('javascript:alert(1)')).toBe(false);
+        expect(canEmbedSessionPreviewUrl('file://localhost/home')).toBe(false);
         expect(canEmbedSessionPreviewUrl('not a url')).toBe(false);
     });
 

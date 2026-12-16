@@ -217,7 +217,8 @@
     "patch-package": "^8.0.0",
     "react-test-renderer": "19.0.0",
     "tsx": "^4.20.4",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "ws": "8.21.3"
   },
   "private": true,
   "packageManager": "pnpm@10.11.0"
