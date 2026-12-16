@@ -87,7 +87,8 @@ export const useSessionPreviewStore = create<SessionPreviewStore>((set) => ({
         set((state) => {
             const current = getSessionState(state, sessionId);
             if (current.target?.id === target.id) return state;
-            if (current.isOpen && current.target?.source === 'explicit' && target.createdAt <= current.target.createdAt) return state;
+            if (current.isOpen && current.target?.source === 'explicit'
+                && (Platform.OS === 'android' || target.createdAt <= current.target.createdAt)) return state;
             const refreshing = current.isOpen && current.mode === 'preview' && current.target?.uri === target.uri;
             const sessions = {
                 ...state.sessions,

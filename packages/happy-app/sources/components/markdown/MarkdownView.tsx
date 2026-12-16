@@ -53,13 +53,13 @@ export const MarkdownView = React.memo((props: {
         if (url.startsWith('artifact://')) {
             if (!props.sessionId) return;
             const artifactText = decodeURIComponent(url.slice('artifact://'.length));
-            const target = discoverPreviewTargetInText(artifactText, { projectPath: session?.metadata?.path });
-            if (!target) return;
+            // The parser already matched a file and the user tapped it. Passive
+            // discovery would filter bare Markdown links or rewrite the path.
+            if (!/\.(?:html?|pdf|md|png|jpe?g|gif|webp|svg)$/i.test(artifactText)) return;
             registerSessionPreview(props.sessionId, {
-                uri: target.uri,
-                title: target.title,
-                kind: target.kind,
-                preferredViewport: target.preferredViewport,
+                uri: artifactText,
+                title: artifactText.split(/[\\/]/).pop(),
+                kind: 'file',
             });
             return;
         }
@@ -68,8 +68,13 @@ export const MarkdownView = React.memo((props: {
             return;
         }
 
+        if (Platform.OS === 'android' && props.sessionId && /\.(?:html?|pdf|md|png|jpe?g|gif|webp|svg)(?:[?#]|$)/i.test(url)) {
+            registerSessionPreview(props.sessionId, { uri: url, kind: 'url' });
+            return;
+        }
+
         void openExternalUrl(url);
-    }, [props.sessionId, session?.metadata?.path]);
+    }, [props.sessionId]);
 
     const handleLongPress = React.useCallback(() => {
         try {

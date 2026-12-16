@@ -3,12 +3,12 @@ import type { NewSessionAgentType } from '@/sync/persistence';
 /**
  * The coding agents Happy can start a session with, and what to call them in
  * the UI. `rig` is the wire/CLI id of Happy's own agent; it is only ever shown
- * as "Happy". `agy` is Antigravity's binary name for the same reason.
+ * as "Happy Agent". `agy` is Antigravity's binary name for the same reason.
  */
 export const HARNESS_NAMES: Record<NewSessionAgentType, string> = {
     claude: 'Claude Code',
     codex: 'Codex',
-    rig: 'Happy',
+    rig: 'Happy Agent',
     agy: 'Antigravity',
     gemini: 'Gemini',
     openclaw: 'OpenClaw',

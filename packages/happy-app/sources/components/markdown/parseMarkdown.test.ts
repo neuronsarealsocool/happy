@@ -62,6 +62,20 @@ describe('parseMarkdown', () => {
         ]);
     });
 
+    it('marks direct Markdown links as explicit artifacts', () => {
+        const [block] = parseMarkdown('[Notes](docs/notes.md)');
+        if (block.type !== 'text') throw new Error('Expected a text block');
+        expect(block.content[0].url).toBe('artifact://docs%2Fnotes.md');
+    });
+
+    it('makes labeled session artifact links open the preview without rewriting HTTPS links', () => {
+        const [block] = parseMarkdown('[Demo](site/index.html) [PDF](https://example.com/file.pdf)');
+        if (block.type !== 'text') throw new Error('Expected a text block');
+        expect(block.content.map(span => span.url)).toEqual([
+            'artifact://site%2Findex.html', null, 'https://example.com/file.pdf',
+        ]);
+    });
+
     it('auto-linkifies previewable artifact paths in text blocks', () => {
         const blocks = parseMarkdown('Created reports/demo.pdf and image.png.');
 

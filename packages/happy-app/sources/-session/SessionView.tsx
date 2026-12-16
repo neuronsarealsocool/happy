@@ -44,6 +44,7 @@ import { isRunningOnMac } from '@/utils/platform';
 import { useDeviceType, useHeaderHeight, useIsLandscape, useIsTablet } from '@/utils/responsive';
 import { FilesSidebar, SidebarMode } from '@/components/FilesSidebar';
 import { PreviewPane } from '@/components/PreviewPane';
+import { AndroidArtifactPreview } from '@/components/AndroidArtifactPreview';
 import { AllFilesDiffView } from '@/components/AllFilesDiffView';
 import { FileViewPanel } from '@/components/FileViewPanel';
 import { GitFileStatus } from '@/sync/gitStatusFiles';
@@ -425,6 +426,15 @@ export const SessionView = React.memo((props: { id: string }) => {
 
     const mainContent = (
         <>
+            {Platform.OS === 'android' && rightPaneOpen && rightPaneMode === 'preview' && previewTarget && (
+                <AndroidArtifactPreview
+                    key={previewTarget.id + ':' + previewRefreshSignal}
+                    sessionId={sessionId}
+                    projectPath={session?.metadata?.path}
+                    target={previewTarget}
+                    onClose={() => collapseRightPane(sessionId)}
+                />
+            )}
             <MobileGlassBackdrop enabled={deviceType === 'phone' && Platform.OS !== 'web'} />
             {/* Status bar shadow for landscape mode */}
             {isLandscape && deviceType === 'phone' && (

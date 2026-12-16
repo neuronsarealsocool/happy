@@ -86,7 +86,7 @@ function previewAsset(requestPath) {
     const within = pathWithin(path.split('/').map(pathSegmentDecode));
     if (!within) return;
     const ext = extensionOf(within);
-    if (!Object.hasOwn(PREVIEW_CONTENT_TYPE, ext)) return;
+    if (!Object.prototype.hasOwnProperty.call(PREVIEW_CONTENT_TYPE, ext)) return;
     return { path: within, type: PREVIEW_CONTENT_TYPE[ext] };
 }
 

@@ -59,7 +59,7 @@ export default {
     expo: {
         name,
         slug: "happy",
-        version: "2.0.3",
+        version: "2.0.4",
         runtimeVersion: "21",
         orientation: "default",
         icon: "./sources/assets/images/icon.png",
@@ -92,7 +92,7 @@ export default {
                 : {})
         },
         android: {
-            versionCode: 20261214,
+            versionCode: 20261216,
             adaptiveIcon: {
                 foregroundImage: "./sources/assets/images/icon-adaptive.png",
                 monochromeImage: "./sources/assets/images/icon-monochrome.png",
