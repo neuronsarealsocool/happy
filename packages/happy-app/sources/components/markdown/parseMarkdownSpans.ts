@@ -2,7 +2,7 @@ import type { MarkdownSpan } from "./parseMarkdown";
 
 // Updated pattern to handle nested markdown and asterisks
 const pattern = /(\*\*(.*?)(?:\*\*|$))|(\*(.*?)(?:\*|$))|(\[([^\]]+)\](?:\(([^)]+)\))?)|(`(.*?)(?:`|$))/g;
-const artifactPattern = /(?:[A-Za-z]:[\\/][^\s<>"'`|]+?\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md)|(?:\.{1,2}[\\/])?[A-Za-z0-9_.@()[\]\-]+(?:[\\/][A-Za-z0-9_.@()[\]\-]+)*\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md))\b/gi;
+const artifactPattern = /(?:[A-Za-z]:[\\/][^\s<>"'`|]+?\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md|mp4|webm|mov|mkv|m4a|mp3|flac|ogg|wav|aac|glb|gltf|obj|stl|apk)|(?:\.{1,2}[\\/])?[A-Za-z0-9_.@()[\]\-]+(?:[\\/][A-Za-z0-9_.@()[\]\-]+)*\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md|mp4|webm|mov|mkv|m4a|mp3|flac|ogg|wav|aac|glb|gltf|obj|stl|apk))\b/gi;
 
 function pushPlainTextWithArtifactLinks(spans: MarkdownSpan[], text: string, styles: MarkdownSpan['styles']) {
     let lastIndex = 0;

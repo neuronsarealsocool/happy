@@ -11,6 +11,8 @@ import { canEmbedSessionPreviewUrl, isLoopbackPreviewHost, type SessionPreviewTa
 import { registerSessionPreview, type RightPaneMode } from '@/-session/sessionPreviewStore';
 import { browserAddress, navigate, openHtmlSite, type BrowserFrameHistory } from '@/desktopPreview/browser';
 import { friendlyReadError, mimeForPath, sessionReadablePathCandidates } from '@/desktopPreview/sessionFiles';
+import { mobileHtml } from '@/desktopPreview/mobileHtml';
+import { ArtifactViewer } from './ArtifactViewer';
 
 type PreviewPaneProps = {
     sessionId: string;
@@ -58,6 +60,8 @@ export const PreviewPane = React.memo(function PreviewPane({
     const localPreviewDenied = canEmbedUrl && localPreviewPermission === 'denied';
 
     const revision = reloadKey + ':' + refreshSignal;
+    const urlMime = target?.kind === 'url' ? mimeForPath(target.uri.split(/[?#]/)[0]) : '';
+    const directMedia = /^(audio|video|model)\//.test(urlMime) || urlMime.includes('android.package');
 
     React.useEffect(() => {
         setFrame({ entries: [], index: -1 });
@@ -169,7 +173,7 @@ export const PreviewPane = React.memo(function PreviewPane({
                 </View>
             ) : null}
 
-            {canEmbedUrl && !localPreviewDenied ? (
+            {canEmbedUrl && !directMedia && !localPreviewDenied ? (
                 <View style={styles.viewportBar}>
                     <View style={styles.viewportToggle}>
                         <ViewportButton
@@ -225,6 +229,8 @@ export const PreviewPane = React.memo(function PreviewPane({
                     actionLabel="Reload"
                     onAction={() => setReloadKey((current) => current + 1)}
                 />
+            ) : directMedia && target.kind === 'url' && /^https:\/\//i.test(target.uri) && browserAddress(target.uri) ? (
+                <ArtifactViewer key={target.id + revision} sessionId={sessionId} url={target.uri} mime={urlMime} name={target.title} />
             ) : canEmbedUrl ? (
                 viewport === 'mobile' ? (
                     <MobilePreviewFrame
@@ -501,6 +507,7 @@ function SessionFilePreview({
         | { kind: 'error'; message: string }
         | { kind: 'blob'; url: string; mime: string }
         | { kind: 'site'; url: string }
+        | { kind: 'static'; html: string }
         | { kind: 'markdown'; text: string }
     >({ kind: 'loading' });
 
@@ -536,6 +543,14 @@ function SessionFilePreview({
                         setState({ kind: 'site', url });
                         return;
                     }
+                    const source = new TextDecoder().decode(decodeBase64(response.content));
+                    const html = await mobileHtml(readablePath, source, async path => {
+                        if (cancelled) return;
+                        const result = await sessionReadFile(sessionId, path);
+                        return result.success ? result.content : undefined;
+                    });
+                    if (!cancelled) setState({ kind: 'static', html });
+                    return;
                 }
                 const bytes = decodeBase64(response.content);
                 if (mime === 'text/markdown') {
@@ -579,6 +594,15 @@ function SessionFilePreview({
         );
     }
 
+    if (state.kind === 'static') {
+        return <View style={styles.webFrameWrap}>
+            {React.createElement('iframe', { sandbox: 'allow-scripts', srcDoc: state.html, title: target.title,
+                referrerPolicy: 'no-referrer', style: { width: '100%', height: '100%', border: 0, background: 'white' } })}
+        </View>;
+    }
+    if (state.kind === 'blob' && (/^(audio|video|model)\//.test(state.mime) || state.mime.includes('android.package'))) {
+        return <ArtifactViewer sessionId={sessionId} url={state.url} mime={state.mime} name={target.title} />;
+    }
     if (state.kind === 'blob' || state.kind === 'site') {
         if (state.kind === 'blob' && state.mime.startsWith('image/')) {
             return (

@@ -24,6 +24,8 @@ import { VoiceAssistantStatusBar } from '@/components/VoiceAssistantStatusBar';
 import { useDraft } from '@/hooks/useDraft';
 import { useImagePicker } from '@/hooks/useImagePicker';
 import { Modal } from '@/modal';
+import { Modal as PreviewModal } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import { voiceHooks } from '@/realtime/hooks/voiceHooks';
 import { getCurrentVoiceConversationId, getCurrentVoiceSessionDurationSeconds, startRealtimeSession, stopRealtimeSession } from '@/realtime/RealtimeSession';
 import { gitStatusSync } from '@/sync/gitStatusSync';
@@ -133,6 +135,7 @@ export const SessionView = React.memo((props: { id: string }) => {
 
     const showRightPane = canShowRightPane && hasRightPaneContent && !zenMode;
     const expandedRightPane = showRightPane && rightPaneOpen;
+    const focused = useIsFocused();
 
     const defaultPaneWidth = Math.min(Math.max(Math.floor(windowWidth * 0.32), RIGHT_PANE_MIN_WIDTH), 460);
     const maxPaneWidth = Math.max(RIGHT_PANE_MIN_WIDTH, Math.min(RIGHT_PANE_MAX_WIDTH, windowWidth - 520));
@@ -426,6 +429,13 @@ export const SessionView = React.memo((props: { id: string }) => {
 
     const mainContent = (
         <>
+            {Platform.OS === 'web' && !showRightPane && focused && rightPaneOpen && rightPaneMode === 'preview' && previewTarget && (
+                <PreviewModal visible onRequestClose={() => collapseRightPane(sessionId)}>
+                    <PreviewPane sessionId={sessionId} projectPath={session?.metadata?.path}
+                        target={previewTarget} mode="preview" refreshSignal={previewRefreshSignal}
+                        filesEnabled={false} onModeChange={() => {}} onCollapse={() => collapseRightPane(sessionId)} />
+                </PreviewModal>
+            )}
             {Platform.OS === 'android' && rightPaneOpen && rightPaneMode === 'preview' && previewTarget && (
                 <AndroidArtifactPreview
                     key={previewTarget.id + ':' + previewRefreshSignal}

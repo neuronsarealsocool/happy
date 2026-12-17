@@ -72,6 +72,9 @@ function Viewer({ target, projectPath, sessionId, onClose, reload }: ArtifactPre
                 const bytes = result.content;
                 file.current = { path, mime, bytes };
                 if (mime === 'application/pdf') return { kind: 'pdf', uri: path };
+                if (/^(video|audio|model)\//.test(mime) || mime.includes('android.package')) {
+                    return { kind: 'error', message: 'Use Open externally or Share for this file type.' };
+                }
                 if (mime.startsWith('image/')) return { kind: 'image', uri: 'data:' + mime + ';base64,' + bytes };
                 const text = new TextDecoder().decode(decodeBase64(bytes));
                 if (mime === 'text/markdown') return { kind: 'markdown', text };

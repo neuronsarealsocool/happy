@@ -1,4 +1,5 @@
 import { projectRelativePath } from './browser';
+import { previewAsset } from './assets';
 
 function sessionReadablePath(uri: string): string {
     if (!uri.startsWith('file://')) {
@@ -48,5 +49,11 @@ export function mimeForPath(path: string): string {
     if (lower.endsWith('.gif')) return 'image/gif';
     if (lower.endsWith('.webp')) return 'image/webp';
     if (lower.endsWith('.svg')) return 'image/svg+xml';
-    return 'application/octet-stream';
+    if (lower.endsWith('.apk')) return 'application/vnd.android.package-archive';
+    if (lower.endsWith('.glb')) return 'model/gltf-binary';
+    if (lower.endsWith('.gltf')) return 'model/gltf+json';
+    if (lower.endsWith('.obj')) return 'model/obj';
+    if (lower.endsWith('.stl')) return 'model/stl';
+    const media = previewAsset(lower.split(/[\\/]/).pop()!)?.type;
+    return media && /^(audio|video)\//.test(media) ? media : 'application/octet-stream';
 }

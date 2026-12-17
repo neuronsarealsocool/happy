@@ -55,7 +55,7 @@ export const MarkdownView = React.memo((props: {
             const artifactText = decodeURIComponent(url.slice('artifact://'.length));
             // The parser already matched a file and the user tapped it. Passive
             // discovery would filter bare Markdown links or rewrite the path.
-            if (!/\.(?:html?|pdf|md|png|jpe?g|gif|webp|svg)$/i.test(artifactText)) return;
+            if (!/\.(?:html?|pdf|md|png|jpe?g|gif|webp|svg|mp4|webm|mov|mkv|m4a|mp3|flac|ogg|wav|aac|glb|gltf|obj|stl|apk)$/i.test(artifactText)) return;
             registerSessionPreview(props.sessionId, {
                 uri: artifactText,
                 title: artifactText.split(/[\\/]/).pop(),

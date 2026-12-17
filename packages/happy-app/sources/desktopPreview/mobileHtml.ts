@@ -30,7 +30,7 @@ export async function mobileHtml(file: string, source: string, read: (path: stri
 
     async function inline(ref: string, parent: string): Promise<string | undefined> {
         const asset = mobileAsset(ref, parent);
-        if (!asset || !/^(image\/|font\/|text\/(?:css|javascript))/.test(asset.type)) return;
+        if (!asset || !/^(image\/|font\/|audio\/|video\/|text\/(?:css|javascript))/.test(asset.type)) return;
         if (!cache.has(asset.path)) {
             if (cache.size >= MAX_ASSETS) return;
             cache.set(asset.path, '');
@@ -64,8 +64,8 @@ export async function mobileHtml(file: string, source: string, read: (path: stri
     }
 
     const markup = await replaceRefs(source,
-        /<(?:script|img|source|link)\b[^>]*?\s(?:src|href)\s*=\s*["']([^"']+)["']/gi, '');
-    const policy = "default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline' data:; script-src 'unsafe-inline' data:; base-uri 'none'; form-action 'none'; frame-src 'none'";
+        /<(?:script|img|video|audio|source|link)\b[^>]*?\s(?:src|href)\s*=\s*["']([^"']+)["']/gi, '');
+    const policy = "default-src 'none'; img-src data: blob:; media-src data: blob:; font-src data:; style-src 'unsafe-inline' data:; script-src 'unsafe-inline' data:; base-uri 'none'; form-action 'none'; frame-src 'none'";
     return '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
         '<meta name="viewport" content="width=device-width,initial-scale=1">' + markup;
 }

@@ -197,6 +197,7 @@
     "resolve-path": "^1.4.0",
     "rn-encryption": "^2.5.0",
     "socket.io-client": "^4.8.1",
+    "three": "0.180.0",
     "thumbhash": "^0.1.1",
     "twrnc": "^4.9.1",
     "uuid": "^11.1.0",
@@ -217,6 +218,7 @@
     "patch-package": "^8.0.0",
     "react-test-renderer": "19.0.0",
     "tsx": "^4.20.4",
+    "@types/three": "0.180.0",
     "typescript": "5.9.3",
     "ws": "8.21.3"
   },

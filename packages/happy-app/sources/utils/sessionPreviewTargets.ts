@@ -17,14 +17,14 @@ type PreviewCandidate = Omit<SessionPreviewTarget, 'id' | 'source' | 'createdAt'
 
 const URL_RE = /\bhttps?:\/\/[^\s<>"'`)\]]+/gi;
 const FILE_URL_RE = /\bfile:\/\/\/[^\s<>"'`)\]]+/gi;
-const WINDOWS_PATH_RE = /(?:[A-Za-z]:[\\/][^\s<>"'`|]+?\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md))/gi;
-const POSIX_PATH_RE = /(?:~?\/[^\s<>"'`|]+?\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md))/gi;
-const RELATIVE_PATH_RE = /(?:\.{1,2}[\\/])?[A-Za-z0-9_.@()[\]\-]+(?:[\\/][A-Za-z0-9_.@()[\]\-]+)*\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md)\b/gi;
+const WINDOWS_PATH_RE = /(?:[A-Za-z]:[\\/][^\s<>"'`|]+?\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md|mp4|webm|mov|mkv|m4a|mp3|flac|ogg|wav|aac|glb|gltf|obj|stl|apk))/gi;
+const POSIX_PATH_RE = /(?:~?\/[^\s<>"'`|]+?\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md|mp4|webm|mov|mkv|m4a|mp3|flac|ogg|wav|aac|glb|gltf|obj|stl|apk))/gi;
+const RELATIVE_PATH_RE = /(?:\.{1,2}[\\/])?[A-Za-z0-9_.@()[\]\-]+(?:[\\/][A-Za-z0-9_.@()[\]\-]+)*\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md|mp4|webm|mov|mkv|m4a|mp3|flac|ogg|wav|aac|glb|gltf|obj|stl|apk)\b/gi;
 const PREVIEW_WORD_RE = /\b(preview|deployed|deployment|live|website|site|app|open|hosted|published|available|served|running)\b/i;
 const ARTIFACT_WORD_RE = /\b(created|generated|wrote|saved|exported|rendered|built|made|artifact|file|pdf|image|download)\b/i;
 const MOBILE_PREVIEW_WORD_RE = /\b(expo(?:\s+(?:go|router))?|react[ -]?native|metro bundler|mobile (?:app|preview)|ios simulator|android emulator)\b/i;
 
-const PREVIEW_EXT_RE = /\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md)(?:[?#].*)?$/i;
+const PREVIEW_EXT_RE = /\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md|mp4|webm|mov|mkv|m4a|mp3|flac|ogg|wav|aac|glb|gltf|obj|stl|apk)(?:[?#].*)?$/i;
 
 export function discoverSessionPreviewTarget(messages: Message[], options?: { projectPath?: string | null }): SessionPreviewTarget | null {
     let latest: SessionPreviewTarget | null = null;
@@ -273,7 +273,7 @@ function titleForUri(uri: string): string {
 function normalizeSessionFilePath(path: string, projectPath?: string | null): string {
     let out = path.trim();
     if (!/[\\/]/.test(out) && /\s/.test(out)) {
-        const fileName = out.match(/[A-Za-z0-9_.@()[\]-]+\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md)$/i)?.[0];
+        const fileName = out.match(/[A-Za-z0-9_.@()[\]-]+\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md|mp4|webm|mov|mkv|m4a|mp3|flac|ogg|wav|aac|glb|gltf|obj|stl|apk)$/i)?.[0];
         if (fileName) out = fileName;
     }
     if (out.startsWith('file:///')) {
