@@ -10,7 +10,14 @@ set "EXPO_OFFLINE=1"
 if not defined HAPPY_AGENT_BIN set "HAPPY_AGENT_BIN=%LOCALAPPDATA%\AgenticMessenger\happy-agent\happy-agent.exe"
 if exist "%HAPPY_AGENT_BIN%" (
     "%HAPPY_AGENT_BIN%" status | findstr /C:"Daemon is running" >nul
-    if errorlevel 1 "%HAPPY_AGENT_BIN%" start
+    if errorlevel 1 (
+        if defined AGENTIC_AGENT_SOURCE (
+            node "%~dp0scripts\agentic-agent.mjs" start
+            if errorlevel 1 "%HAPPY_AGENT_BIN%" start
+        ) else (
+            "%HAPPY_AGENT_BIN%" start
+        )
+    )
 )
 
 echo Starting Agentic Messenger local web development server...

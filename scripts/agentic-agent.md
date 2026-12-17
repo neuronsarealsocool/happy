@@ -1,0 +1,35 @@
+# Happy Agent discovery fallback (Windows, experimental)
+
+This is a launcher, not a replacement signed executable. Use Node 24.14.1
+and a trusted, separately built [Happy Agent v2026.12.3](https://github.com/slopus/happy-agent/tree/e5e6cbb660c21125239ea41b4785b68654dde785)
+checkout. Use its frozen pnpm lockfile, build the patched Parcel watcher
+from source, then build happy-agent-modules and happy-agent. The launcher
+requires both packages' dist directories and the pinned provider JS hash.
+The Windows source build tested here emitted JS despite TypeBox and PID
+typing errors. This is not a clean upstream build.
+
+From the fork root in PowerShell, replacing the example checkout path:
+
+```powershell
+$env:AGENTIC_AGENT_SOURCE = 'D:\src\happy-agent'
+node --test scripts/agentic-agent.test.mjs
+node scripts/agentic-agent.mjs status
+# Only when the previous daemon is idle and stopped:
+node scripts/agentic-agent.mjs start
+```
+
+The launcher changes the Codex tool selector in memory only. After four
+discovery-only rounds, the next request includes the session's authorized
+tools directly. New runs start with discovery again. The test uses a
+loopback server, not an OpenAI account.
+
+To opt into local web startup, persist the checkout path as a Windows user
+environment variable named AGENTIC_AGENT_SOURCE. Start a fresh terminal
+and run start-local-web.cmd. It leaves any existing daemon alone, including
+one started earlier by Desktop. The hosted web app uses whichever agent
+is running on the connected PC.
+
+To roll back when idle, stop the patched daemon with
+`node scripts/agentic-agent.mjs stop`, remove the environment variable,
+and start the original Happy Agent executable. Do not reuse the launcher
+with newer agent versions without revalidating the build and tests.
