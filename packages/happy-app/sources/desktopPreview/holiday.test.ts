@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { gesture, emulatorCommand } from './emulator';
 import { mimeForPath } from './sessionFiles';
-import { discoverPreviewTargetInText } from '../utils/sessionPreviewTargets';
+import { discoverPreviewTargetInText, discoverSessionPreviewTarget, presentedFiles } from '../utils/sessionPreviewTargets';
+import type { Message } from '../sync/typesMessage';
 import { parseMarkdownSpans } from '../components/markdown/parseMarkdownSpans';
 import { mobileHtml } from './mobileHtml';
 
 describe('remote preview', () => {
+    it('keeps the real presentation path even when the tool result names just the file', () => {
+        const path = '.context/giallo/Giallo.glb';
+        const messages = [{ kind: 'tool-call', id: 'p', createdAt: 1, children: [],
+            tool: { name: 'present_files', state: 'completed', completedAt: 2,
+                input: { filepaths: [path] }, result: 'Presented Giallo.glb' } },
+            { kind: 'agent-text', text: 'The GLB file is ready.', createdAt: 3 }] as Message[];
+        expect(discoverSessionPreviewTarget(messages)?.uri).toBe(path);
+        expect(presentedFiles(messages, 'D:/work')[0].uri).toBe('D:/work/' + path);
+        if (messages[0].kind === 'tool-call') messages[0].tool.state = 'error';
+        expect(presentedFiles(messages)).toEqual([]);
+    });
     it.each([
         ['mp4', 'video/mp4'], ['webm', 'video/webm'], ['wav', 'audio/wav'], ['mp3', 'audio/mpeg'],
         ['glb', 'model/gltf-binary'], ['gltf', 'model/gltf+json'], ['obj', 'model/obj'],

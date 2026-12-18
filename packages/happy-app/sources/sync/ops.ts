@@ -76,8 +76,11 @@ interface SessionBashResponse {
 }
 
 // Read file operation types
+import { readPreviewParts } from '../desktopPreview/readParts';
 interface SessionReadFileRequest {
     path: string;
+    previewPart?: number;
+    previewHash?: string;
 }
 
 interface SessionReadFileResponse {
@@ -1019,11 +1022,17 @@ export async function sessionBash(sessionId: string, request: SessionBashRequest
 /**
  * Read a file from the session
  */
-export async function sessionReadFile(sessionId: string, path: string): Promise<SessionReadFileResponse> {
+export async function sessionReadFile(sessionId: string, path: string, previewSignal?: AbortSignal): Promise<SessionReadFileResponse> {
     try {
         const metadata = storage.getState().sessions[sessionId]?.metadata;
         if (!rigCanReadFiles(metadata)) {
             throw new Error('File reading is not available for this session');
+        }
+        if (previewSignal && isRigMetadata(metadata)) {
+            return await readPreviewParts((previewPart, previewHash) =>
+                apiSocket.sessionRPC<SessionReadFileResponse, SessionReadFileRequest>(
+                    sessionId, 'readFile', { path, previewPart, previewHash }
+                ), previewSignal);
         }
         const request: SessionReadFileRequest = { path };
         const response = await apiSocket.sessionRPC<SessionReadFileResponse, SessionReadFileRequest>(

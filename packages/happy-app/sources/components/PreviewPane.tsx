@@ -520,11 +520,12 @@ function SessionFilePreview({
         (async () => {
             try {
                 const readablePaths = sessionReadablePathCandidates(target.uri, projectPath);
-                let response = await sessionReadFile(sessionId, readablePaths[0]);
+                let response = await sessionReadFile(sessionId, readablePaths[0], controller.signal);
                 let readablePath = readablePaths[0];
                 for (let i = 1; (!response.success || !response.content) && i < readablePaths.length; i++) {
                     readablePath = readablePaths[i];
-                    response = await sessionReadFile(sessionId, readablePath);
+                    if (cancelled || /size limit|preview expired/i.test(response.error ?? '')) break;
+                    response = await sessionReadFile(sessionId, readablePath, controller.signal);
                 }
                 if (cancelled) return;
                 if (!response.success || !response.content) {
@@ -535,7 +536,7 @@ function SessionFilePreview({
                 const mime = mimeForPath(readablePath);
                 if (mime === 'text/html' && Platform.OS === 'web') {
                     const url = await openHtmlSite(readablePath, response.content, async path => {
-                        const result = await sessionReadFile(sessionId, path);
+                        const result = await sessionReadFile(sessionId, path, controller.signal);
                         return result.success ? result.content : undefined;
                     }, controller.signal, () => setState({ kind: 'error', message: 'Preview disconnected. Reload to reconnect.' }));
                     if (cancelled) return;
@@ -546,7 +547,7 @@ function SessionFilePreview({
                     const source = new TextDecoder().decode(decodeBase64(response.content));
                     const html = await mobileHtml(readablePath, source, async path => {
                         if (cancelled) return;
-                        const result = await sessionReadFile(sessionId, path);
+                        const result = await sessionReadFile(sessionId, path, controller.signal);
                         return result.success ? result.content : undefined;
                     });
                     if (!cancelled) setState({ kind: 'static', html });

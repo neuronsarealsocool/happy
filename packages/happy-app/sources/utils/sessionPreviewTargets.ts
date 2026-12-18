@@ -26,6 +26,29 @@ const MOBILE_PREVIEW_WORD_RE = /\b(expo(?:\s+(?:go|router))?|react[ -]?native|me
 
 const PREVIEW_EXT_RE = /\.(?:html?|png|jpe?g|gif|webp|svg|pdf|md|mp4|webm|mov|mkv|m4a|mp3|flac|ogg|wav|aac|glb|gltf|obj|stl|apk)(?:[?#].*)?$/i;
 
+export function presentedFiles(messages: Message[], projectPath?: string | null): SessionPreviewTarget[] {
+    let latest: SessionPreviewTarget[] = [];
+    for (const message of messages) {
+        if (message.kind !== 'tool-call' || message.tool.state !== 'completed' ||
+            message.tool.name !== 'present_files') continue;
+        let input = message.tool.input;
+        if (typeof input?.value === 'string') {
+            try { input = JSON.parse(input.value); } catch { continue; }
+        }
+        const paths: unknown = input?.filepaths;
+        const createdAt = message.tool.completedAt ?? message.createdAt;
+        if (!Array.isArray(paths) || (latest.length && latest[0].createdAt >= createdAt)) continue;
+        const files = paths.filter((path): path is string => typeof path === 'string' &&
+            PREVIEW_EXT_RE.test(path) && !/^[a-z]+:\/\//i.test(path) && !path.split(/[\\/]/).includes('..'));
+        if (files.length) latest = [...new Set(files)].map(path => {
+            const uri = normalizeSessionFilePath(path, projectPath);
+            return { id: message.id + ':file:' + uri, uri, title: titleForUri(uri),
+                kind: 'file', source: 'detected', createdAt };
+        });
+    }
+    return latest;
+}
+
 export function discoverSessionPreviewTarget(messages: Message[], options?: { projectPath?: string | null }): SessionPreviewTarget | null {
     let latest: SessionPreviewTarget | null = null;
 
@@ -34,6 +57,7 @@ export function discoverSessionPreviewTarget(messages: Message[], options?: { pr
             continue;
         }
 
+        if (message.kind === 'tool-call' && message.tool.name === 'present_files') continue;
         const text = getPreviewSearchText(message);
         if (!text) continue;
 
@@ -51,7 +75,8 @@ export function discoverSessionPreviewTarget(messages: Message[], options?: { pr
         }
     }
 
-    return latest;
+    const presented = presentedFiles(messages, options?.projectPath)[0];
+    return presented && (!latest || presented.createdAt >= latest.createdAt) ? presented : latest;
 }
 
 export function discoverPreviewTargetInText(text: string, options?: { projectPath?: string | null }): PreviewCandidate | null {

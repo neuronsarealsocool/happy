@@ -284,15 +284,16 @@ function AgentTextBlock(props: {
   );
 }
 
-function ArtifactActionRow(props: {
+export function ArtifactActionRow(props: {
+  files?: ReturnType<typeof discoverPreviewTargetsInText>;
   text: string;
   projectPath?: string | null;
   sessionId: string;
 }) {
   const { theme } = useUnistyles();
   const targets = React.useMemo(
-    () => discoverPreviewTargetsInText(props.text, { projectPath: props.projectPath }, 4),
-    [props.projectPath, props.text],
+    () => props.files ?? discoverPreviewTargetsInText(props.text, { projectPath: props.projectPath }, 4),
+    [props.files, props.projectPath, props.text],
   );
 
   if (targets.length === 0) {

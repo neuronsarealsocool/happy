@@ -36,6 +36,9 @@ export function friendlyReadError(error: string | undefined, title: string): str
         return 'This artifact is outside the session folder, so Agentic Messenger cannot preview it here.';
     }
 
+    if (/exceeds the size limit/i.test(error)) {
+        return 'File too large for this agent. The updated PC launcher supports previews up to 50 MiB; older agents allow 512 KiB.';
+    }
     return error;
 }
 

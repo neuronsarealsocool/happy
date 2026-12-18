@@ -53,7 +53,8 @@ import { GitFileStatus } from '@/sync/gitStatusFiles';
 import { useOverlayNav } from '@/-session/sessionOverlayNav';
 import { useSessionPreviewStore } from '@/-session/sessionPreviewStore';
 import { formatPathRelativeToHome, getResumeCommandBlock, getSessionAvatarId, getSessionName, useSessionStatus } from '@/utils/sessionUtils';
-import { discoverSessionPreviewTarget, type SessionPreviewTarget } from '@/utils/sessionPreviewTargets';
+import { discoverSessionPreviewTarget, presentedFiles, type SessionPreviewTarget } from '@/utils/sessionPreviewTargets';
+import { ArtifactActionRow } from '@/components/MessageView';
 import { useSessionQuickActions } from '@/hooks/useSessionQuickActions';
 import { isVersionSupported, MINIMUM_CLI_VERSION } from '@/utils/versionUtils';
 import { useKeyboardShortcuts } from '@/components/KeyboardShortcuts/KeyboardShortcutProvider';
@@ -951,6 +952,10 @@ export function SessionViewLoaded({
 
     const realtimeStatus = useRealtimeStatus();
     const { messages, isLoaded } = useSessionMessages(sessionId);
+    const previewFocused = useIsFocused();
+    const previewSince = React.useMemo(() => Date.now(), [sessionId]);
+    const filesPresented = React.useMemo(() => Platform.OS === 'web'
+        ? presentedFiles(messages, session.metadata?.path) : [], [messages, session.metadata?.path]);
     const sessionProfilePicture = useSessionProfilePicture(sessionId);
     const registerDetectedPreview = useSessionPreviewStore((state) => state.registerDetectedPreview);
     const togglePreviewTarget = useSessionPreviewStore((state) => state.togglePreviewTarget);
@@ -1288,8 +1293,10 @@ export function SessionViewLoaded({
     }, [sessionId]);
 
     React.useEffect(() => {
-        registerDetectedPreview(sessionId, discoverSessionPreviewTarget(messages, { projectPath: session.metadata?.path }));
-    }, [messages, registerDetectedPreview, session.metadata?.path, sessionId]);
+        if (!isLoaded || !previewFocused) return;
+        const target = discoverSessionPreviewTarget(messages, { projectPath: session.metadata?.path });
+        registerDetectedPreview(sessionId, target, !!target && target.id === filesPresented[0]?.id && target.createdAt >= previewSince);
+    }, [messages, registerDetectedPreview, session.metadata?.path, sessionId, filesPresented, isLoaded, previewFocused, previewSince]);
 
     React.useEffect(() => {
         if (!isLoaded) {
@@ -1476,6 +1483,7 @@ export function SessionViewLoaded({
             )}
             <CenteredInputWidth horizontalPadding={sessionInputHorizontalPadding}>
                 <AgentQuestionBanner sessionId={sessionId} />
+                {filesPresented.length > 0 && <ArtifactActionRow files={filesPresented.slice(0, 4)} text="" sessionId={sessionId} />}
             </CenteredInputWidth>
             {showBottomDockDetails && <RigActivityBar metadata={session.metadata} />}
             {composer}
