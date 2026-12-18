@@ -84,7 +84,7 @@ export function ArtifactViewer(props: ViewerProps) {
     const apk = mime.includes('android.package');
     return <div style={{ ...fill, flex: 1, display:'flex', flexDirection:'column', justifyContent:'center', alignItems:'center',
         background:'#151619', color:'#fafafa', font:'15px system-ui', textAlign:'center', gap:12, padding:12, boxSizing:'border-box' }}>
-        {apk ? <>
+        {props.streaming && !/^(audio|video)\//.test(mime) ? <span>Files over 50 MiB in this format are download only.</span> : apk ? <>
             {live ? <Emulator sessionId={sessionId} /> : <span>Install the build on your PC’s Android emulator to test it here.</span>}
             <button onClick={() => setLive(!live)}>{live ? 'Disconnect' : 'Control running emulator'}</button>
         </> : mime.startsWith('model/') ? <Model {...props} /> : error ? <span role="alert">Playback unavailable. Download to open in a compatible player.</span>
@@ -92,6 +92,9 @@ export function ArtifactViewer(props: ViewerProps) {
                 src:url, controls:true, playsInline:true, preload:'metadata', onError:() => failed(true),
                 style:{width:'100%', maxHeight:'85%'}, referrerPolicy:'no-referrer',
             })}
-        <a href={url} download={name} target="_blank" rel="noopener noreferrer" style={{ color:'#94caff', overflowWrap:'anywhere' }}>Download {name}</a>
+        {/* Edge bypasses the service worker for download attributes. The worker sets Content-Disposition instead. */}
+        <a href={props.streaming ? url + '?download' : url} download={props.streaming ? undefined : name}
+            style={{ color:'#94caff', overflowWrap:'anywhere' }}>Download {name}</a>
+        {props.streaming && <small>Keep this preview open until the download finishes.</small>}
     </div>;
 }

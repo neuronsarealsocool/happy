@@ -1,8 +1,12 @@
 # Happy Agent discovery fallback (Windows, experimental)
 
-Keep agentic-file-parts.mjs beside agentic-agent.mjs. Web preview requests
-use the existing project reader (50 MiB maximum), returning up to 480 KiB
-at a time. In-memory snapshots expire after 30 seconds of inactivity.
+Keep agentic-file-parts.mjs beside agentic-agent.mjs. The web app requests
+up to 480 KiB per encrypted reply. In-memory previews and linked assets
+are limited to 50 MiB each. Snapshots expire after 30 seconds of inactivity.
+On a native PC runner, larger standalone files up to 5 GiB use byte ranges
+through a service worker (HTTPS or localhost). Supported audio and video
+can play and seek; other large formats are download only. Keep the preview
+and its tab open during downloads. Reload after a file changes.
 Regular file reads and revision reads keep their existing limits.
 
 This is a launcher, not a replacement signed executable. Use Node 24.14.1

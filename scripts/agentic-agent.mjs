@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createFileReader } from './agentic-file-parts.mjs';
+import { createFileReader, readRange } from './agentic-file-parts.mjs';
 
 // Use a separately built Happy Agent v2026.12.3, never modify the installed binary or pnpm store.
 const root = process.env.AGENTIC_AGENT_SOURCE;
@@ -30,7 +30,7 @@ const edits = {
     'handleHappySessionRpc.js': [
         '9d8fe8f07ac8ee4c1daed98f47e7e08e516c8305c8b41406e6d1225fa2b92dfb',
         'options.readFile({ path: request.path })',
-        'options.readFile({ path: request.path, previewPart: request.previewPart, previewHash: request.previewHash })',
+        'options.readFile({ path: request.path, previewPart: request.previewPart, previewHash: request.previewHash, stream: request.stream })',
     ],
     'HappyConnection.js': [
         '2efccea448a983377d745e143b4e7d8313a0768924f717a21745c0de1b8489b1',
@@ -38,6 +38,10 @@ const edits = {
         `async readFile(ctx, agentId, request) {
             if (request.previewPart !== undefined) {
                 const root = await this.#readRoot(ctx, agentId);
+                if (request.stream && request.previewPart === 0) {
+                    const range = await this.#files.read(root, { path: request.path }, undefined, request.stream);
+                    if (range) return range;
+                }
                 return readPreview(agentId, request, () => this.#files.read(root, { path: request.path }));
             }`,
     ],
@@ -45,6 +49,23 @@ const edits = {
 registerHooks({
     load(url, context, nextLoad) {
         const file = url.split('/').at(-1);
+        if (url.endsWith('/happy-agent-modules/dist/files/ProjectFilesModule.js')) {
+            const bytes = readFileSync(new URL(url));
+            if (createHash('sha256').update(bytes).digest('hex') !== 'ebb27e048a54e9050cb27c9bcf68b4ef807a2c67836f076f4ed4a011c4ad0a98') {
+                throw new Error('Unsupported Happy Agent project reader.');
+            }
+            const source = bytes.toString()
+                .replace('async read(root, query, maximumBytes = MAX_FILE_BYTES)', 'async read(root, query, maximumBytes = MAX_FILE_BYTES, stream)')
+                .replace('this.#assertSize(information.size, maximumBytes);', `
+                    if (stream) {
+                        if (!this.#runners.native(root.runnerId) ||
+                            (stream.offset === undefined && information.size <= MAX_FILE_BYTES)) return null;
+                        return (${readRange.toString()})(path, stream,
+                            () => this.#resolveExisting(machine, paths, root.root, relativePath, false));
+                    }
+                    this.#assertSize(information.size, maximumBytes);`);
+            return { format: 'module', source, shortCircuit: true };
+        }
         if (url.endsWith(bridge + file) && Object.hasOwn(edits, file)) {
             const [hash, before, after] = edits[file];
             const bytes = readFileSync(new URL(url));

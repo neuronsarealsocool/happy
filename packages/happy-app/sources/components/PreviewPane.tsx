@@ -4,6 +4,7 @@ import { ActivityIndicator, Image, LayoutChangeEvent, Platform, Pressable, Scrol
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { decodeBase64 } from '@/encryption/base64';
 import { sessionReadFile } from '@/sync/ops';
+import { openStream } from '@/desktopPreview/stream';
 import { openExternalUrl } from '@/utils/openExternalUrl';
 import { MarkdownView } from '@/components/markdown/MarkdownView';
 import { NativeOptionsPicker } from '@/components/NativeOptionsPicker';
@@ -506,6 +507,7 @@ function SessionFilePreview({
         | { kind: 'loading' }
         | { kind: 'error'; message: string }
         | { kind: 'blob'; url: string; mime: string }
+        | { kind: 'stream'; url: string; mime: string }
         | { kind: 'site'; url: string }
         | { kind: 'static'; html: string }
         | { kind: 'markdown'; text: string }
@@ -520,14 +522,25 @@ function SessionFilePreview({
         (async () => {
             try {
                 const readablePaths = sessionReadablePathCandidates(target.uri, projectPath);
-                let response = await sessionReadFile(sessionId, readablePaths[0], controller.signal);
+                const stream = Platform.OS === 'web' ? {} : undefined;
+                let response = await sessionReadFile(sessionId, readablePaths[0], controller.signal, stream);
                 let readablePath = readablePaths[0];
-                for (let i = 1; (!response.success || !response.content) && i < readablePaths.length; i++) {
+                for (let i = 1; !response.success && i < readablePaths.length; i++) {
                     readablePath = readablePaths[i];
                     if (cancelled || /size limit|preview expired/i.test(response.error ?? '')) break;
-                    response = await sessionReadFile(sessionId, readablePath, controller.signal);
+                    response = await sessionReadFile(sessionId, readablePath, controller.signal, stream);
                 }
                 if (cancelled) return;
+                if (response.success && response.streamSize && response.hash) {
+                    const { hash, streamSize } = response;
+                    const mime = mimeForPath(readablePath);
+                    const url = await openStream(streamSize, mime, target.title, controller.signal, async offset => {
+                        const part = await sessionReadFile(sessionId, readablePath, controller.signal, { offset, hash });
+                        return part.success && part.hash === hash ? part.content : undefined;
+                    });
+                    if (!cancelled) setState({ kind: 'stream', url, mime });
+                    return;
+                }
                 if (!response.success || !response.content) {
                     setState({ kind: 'error', message: friendlyReadError(response.error, target.title) });
                     return;
@@ -587,6 +600,9 @@ function SessionFilePreview({
         );
     }
 
+    if (state.kind === 'stream') {
+        return <ArtifactViewer sessionId={sessionId} url={state.url} mime={state.mime} name={target.title} streaming />;
+    }
     if (state.kind === 'markdown') {
         return (
             <ScrollView style={styles.content} contentContainerStyle={styles.markdownContent}>

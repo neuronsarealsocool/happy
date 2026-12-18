@@ -3,6 +3,7 @@
  * Provides strictly typed functions for all session-related RPC operations
  */
 
+import { readPreviewParts } from '../desktopPreview/readParts';
 import { apiSocket } from './apiSocket';
 import { sync, type SessionReconnectData } from './sync';
 import { storage } from './storage';
@@ -76,14 +77,16 @@ interface SessionBashResponse {
 }
 
 // Read file operation types
-import { readPreviewParts } from '../desktopPreview/readParts';
 interface SessionReadFileRequest {
+    stream?: { offset?: number; hash?: string };
     path: string;
     previewPart?: number;
     previewHash?: string;
 }
 
 interface SessionReadFileResponse {
+    streamSize?: number;
+    hash?: string;
     success: boolean;
     content?: string; // base64 encoded
     error?: string;
@@ -1022,16 +1025,21 @@ export async function sessionBash(sessionId: string, request: SessionBashRequest
 /**
  * Read a file from the session
  */
-export async function sessionReadFile(sessionId: string, path: string, previewSignal?: AbortSignal): Promise<SessionReadFileResponse> {
+export async function sessionReadFile(sessionId: string, path: string, previewSignal?: AbortSignal,
+    stream?: SessionReadFileRequest['stream']): Promise<SessionReadFileResponse> {
     try {
         const metadata = storage.getState().sessions[sessionId]?.metadata;
         if (!rigCanReadFiles(metadata)) {
             throw new Error('File reading is not available for this session');
         }
         if (previewSignal && isRigMetadata(metadata)) {
+            if (stream?.offset !== undefined) {
+                return await apiSocket.sessionRPC<SessionReadFileResponse, SessionReadFileRequest>(
+                    sessionId, 'readFile', { path, previewPart: 0, stream });
+            }
             return await readPreviewParts((previewPart, previewHash) =>
                 apiSocket.sessionRPC<SessionReadFileResponse, SessionReadFileRequest>(
-                    sessionId, 'readFile', { path, previewPart, previewHash }
+                    sessionId, 'readFile', { path, previewPart, previewHash, stream }
                 ), previewSignal);
         }
         const request: SessionReadFileRequest = { path };

@@ -37,7 +37,7 @@ export function friendlyReadError(error: string | undefined, title: string): str
     }
 
     if (/exceeds the size limit/i.test(error)) {
-        return 'File too large for this agent. The updated PC launcher supports previews up to 50 MiB; older agents allow 512 KiB.';
+        return 'File too large for this reader. The latest PC launcher streams media and downloads up to 5 GiB. In-memory previews are limited to 50 MiB.';
     }
     return error;
 }
