@@ -1,5 +1,13 @@
 # Happy Agent discovery fallback (Windows, experimental)
 
+For mandatory Blender modelling across workspaces, install the whole
+`.agents/skills/blender-studio` directory under `~/.agents/skills/` and
+merge the 3D modelling section of the repository's AGENTS.md into
+`~/happy/config/AGENTS.md`. Keep existing instructions. This is an agent
+policy, not an OS restriction. The skill checks the exporter and reimports
+the GLB; inspect the actual script and execution log to verify authorship.
+Existing third-party models can still be viewed without Blender.
+
 Keep agentic-file-parts.mjs beside agentic-agent.mjs. The web app requests
 up to 480 KiB per encrypted reply. On a native PC runner, all presented
 file types up to 5 GiB are supported. Files over 50 MiB use byte ranges

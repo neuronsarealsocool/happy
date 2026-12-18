@@ -1,5 +1,16 @@
 # Agent Workflow
 
+## 3D modelling (mandatory)
+
+For every new or revised 3D model, use the blender-studio skill and build
+the actual geometry with Blender's Python API (import bpy). Run the Python
+script in Blender, save the editable .blend and export the .glb from Blender.
+Do not generate the model with Three.js or another exporter and pass it
+through Blender. Three.js is for interactive viewing only. If Blender is
+unavailable, stop and report the blocker instead of substituting another tool.
+Keep the .py source. Inspect the renders and verify the GLB generator names
+Blender before presenting the GLB first, followed by the source and renders.
+
 ## Releasing anything
 
 Every release goes through the `release` skill: `.agents/skills/release/SKILL.md`.

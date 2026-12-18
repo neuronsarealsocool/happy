@@ -1,9 +1,19 @@
 ---
 name: blender-studio
-description: Use for creating, refining, inspecting, rendering and exporting 3D models in Agentic Messenger. Prefer Blender bpy for authored 3D assets.
+description: Mandatory for creating or editing 3D models in Agentic Messenger. Author geometry with Blender bpy.
 ---
 
-Use local Blender and bpy by default unless the user specifies another tool.
+## 3D modelling (mandatory)
+
+For every new or revised 3D model, use the blender-studio skill and build
+the actual geometry with Blender's Python API (import bpy). Run the Python
+script in Blender, save the editable .blend and export the .glb from Blender.
+Do not generate the model with Three.js or another exporter and pass it
+through Blender. Three.js is for interactive viewing only. If Blender is
+unavailable, stop and report the blocker instead of substituting another tool.
+Keep the .py source. Inspect the renders and verify the GLB generator names
+Blender before presenting the GLB first, followed by the source and renders.
+
 On Windows locate blender.exe in Program Files/Blender Foundation. Use a dedicated
 project output folder. Never clear or replace the user's current scene. Run
 a reproducible script in a separate process with --background --factory-startup
@@ -17,6 +27,9 @@ PBR surfaces and detailed silhouettes. Save an editable .blend and export a
 self-contained .glb with modifiers applied, excluding the studio and cameras.
 Render at least two useful angles with soft studio lighting. Inspect the actual
 images with an image viewer, fix visible issues and render again. Reimport the
-GLB separately to verify geometry, materials and scale. Report any skipped checks.
+GLB separately to verify geometry, materials and scale. Before delivery, run
+Blender with --background --factory-startup --disable-autoexec --python-exit-code 1
+--python <this skill directory>/verify.py -- <scene.blend> <export.glb>.
+Fix any failure before presenting the model. Report any skipped visual checks.
 Use present_files with the .glb first, then .blend and preview PNGs; include
 paths in the final message if the client lacks presentation support.
