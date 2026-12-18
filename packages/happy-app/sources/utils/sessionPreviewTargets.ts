@@ -47,7 +47,7 @@ export function presentedFiles(messages: Message[], projectPath?: string | null)
             const normalized = path.replaceAll('\\', '/').replace(/^\.\//, '');
             const uri = projectPath && !isAbsolutePath(normalized)
                 ? projectPath.replaceAll('\\', '/').replace(/\/+$/, '') + '/' + normalized : normalized;
-            return { id: message.id + ':file:' + uri, uri, title: titleForUri(uri),
+            return { id: (message.tool.callId ?? message.id) + ':file:' + uri, uri, title: titleForUri(uri),
                 kind: 'file', source: 'detected', createdAt };
         });
     }
