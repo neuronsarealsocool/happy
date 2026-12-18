@@ -4,6 +4,9 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 
+export type CameraAction = 'in' | 'out' | 'reset' | 'left' | 'right' | 'up' | 'down' |
+    'panLeft' | 'panRight' | 'panUp' | 'panDown';
+
 export async function renderModel(canvas: HTMLCanvasElement, url: string, mime: string, signal: AbortSignal) {
     const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (!response.ok) throw Error('Read failed');
@@ -42,12 +45,40 @@ export async function renderModel(canvas: HTMLCanvasElement, url: string, mime: 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     const controls = new OrbitControls(camera, canvas);
     controls.maxDistance = 80;
+    controls.minDistance = 0.05;
+    const home = camera.position.clone().normalize();
+    let fit = 0;
+    const move = (action: CameraAction) => {
+        const offset = camera.position.clone().sub(controls.target);
+        if (action === 'reset') {
+            controls.target.set(0, 0, 0);
+            offset.copy(home).multiplyScalar(fit);
+        } else if (action === 'in' || action === 'out') {
+            offset.multiplyScalar(action === 'in' ? 0.8 : 1.25);
+        } else if (action.startsWith('pan')) {
+            const x = Number(action === 'panRight') - Number(action === 'panLeft');
+            const y = Number(action === 'panUp') - Number(action === 'panDown');
+            const step = offset.length() * 0.09 * Math.min(1, camera.aspect);
+            controls.target.addScaledVector(new T.Vector3(x, y, 0).applyQuaternion(camera.quaternion), step);
+        } else {
+            const orbit = new T.Spherical().setFromVector3(offset);
+            const step = Math.PI / 12;
+            orbit.theta += (Number(action === 'right') - Number(action === 'left')) * step;
+            orbit.phi += (Number(action === 'down') - Number(action === 'up')) * step;
+            offset.setFromSpherical(orbit.makeSafe());
+        }
+        camera.position.copy(controls.target).add(offset);
+        controls.update();
+    };
     const resize = new ResizeObserver(() => {
         const { clientWidth: w, clientHeight: h } = canvas;
         if (!w || !h) return;
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
-        camera.position.setLength(3.1 / Math.min(1, camera.aspect));
+        const nextFit = 3.1 / Math.min(1, camera.aspect);
+        if (!fit) camera.position.setLength(nextFit);
+        else camera.position.sub(controls.target).multiplyScalar(nextFit / fit).add(controls.target);
+        fit = nextFit;
         camera.updateProjectionMatrix();
         controls.update();
     });
@@ -58,7 +89,7 @@ export async function renderModel(canvas: HTMLCanvasElement, url: string, mime: 
         controls.update();
         renderer.render(scene, camera);
     });
-    return () => {
+    const dispose = () => {
         resize.disconnect();
         renderer.setAnimationLoop(null);
         controls.dispose();
@@ -72,4 +103,5 @@ export async function renderModel(canvas: HTMLCanvasElement, url: string, mime: 
         });
         renderer.dispose();
     };
+    return { move, dispose };
 }

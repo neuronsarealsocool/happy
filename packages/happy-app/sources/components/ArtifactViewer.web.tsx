@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import type { CameraAction } from '@/desktopPreview/model';
 import type { ViewerProps } from './ArtifactViewer';
 import { sessionBash } from '@/sync/ops';
 import { emulatorCommand, gesture } from '@/desktopPreview/emulator';
@@ -59,22 +61,76 @@ function Emulator({ sessionId }: { sessionId: string }) {
     </>;
 }
 
+const commands: [CameraAction, string, string, React.ComponentProps<typeof Ionicons>['name']][] = [
+    ['out', 'Zoom out', '-', 'remove'],
+    ['in', 'Zoom in', '+', 'add'],
+    ['reset', 'Reset view', '0', 'scan-outline'],
+    ['left', 'Rotate left', 'ArrowLeft', 'chevron-back'],
+    ['right', 'Rotate right', 'ArrowRight', 'chevron-forward'],
+    ['up', 'Rotate up', 'ArrowUp', 'chevron-up'],
+    ['down', 'Rotate down', 'ArrowDown', 'chevron-down'],
+    ['panLeft', 'Pan left', 'Shift+ArrowLeft', 'arrow-back'],
+    ['panRight', 'Pan right', 'Shift+ArrowRight', 'arrow-forward'],
+    ['panUp', 'Pan up', 'Shift+ArrowUp', 'arrow-up'],
+    ['panDown', 'Pan down', 'Shift+ArrowDown', 'arrow-down'],
+];
+
 function Model({ url, mime }: ViewerProps) {
     const canvas = React.useRef<HTMLCanvasElement>(null);
+    const move = React.useRef<((action: CameraAction) => void) | null>(null);
+    const [ready, setReady] = React.useState(false);
     const [error, setError] = React.useState(false);
     React.useEffect(() => {
         const abort = new AbortController();
         let dispose: (() => void) | undefined;
         import('@/desktopPreview/model').then(async module => {
             if (canvas.current && !abort.signal.aborted) {
-                dispose = await module.renderModel(canvas.current, url, mime, abort.signal);
+                const viewer = await module.renderModel(canvas.current, url, mime, abort.signal);
+                dispose = viewer.dispose;
                 if (abort.signal.aborted) dispose?.();
+                else {
+                    move.current = viewer.move;
+                    setReady(true);
+                }
             }
         }).catch(() => { if (!abort.signal.aborted) setError(true); });
-        return () => { abort.abort(); dispose?.(); };
+        return () => { abort.abort(); move.current = null; dispose?.(); };
     }, [url, mime]);
     return error ? <span role="alert">Unable to load model. Use a self-contained GLB, glTF, STL or OBJ and a WebGL browser.</span>
-        : <canvas aria-label="Interactive 3D model" style={{ ...fill, flex: 1, touchAction: 'none' }} ref={canvas} />;
+        : <div role="group" aria-label="3D viewer" style={{ ...fill, flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}
+            onKeyDown={event => {
+                if (!move.current || event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return;
+                const key = event.key === '=' ? '+' : event.shiftKey && event.key.startsWith('Arrow')
+                    ? 'Shift+' + event.key : event.key;
+                const command = commands.find(item => item[2] === key);
+                if (!command) return;
+                event.preventDefault();
+                event.stopPropagation();
+                move.current(command[0]);
+            }}>
+            <style>{`
+                .model-tools button { background:transparent; border:0; color:white; width:36px; height:36px; cursor:pointer; display:grid; place-items:center; border-radius:5px }
+                .model-tools button:hover { background:#414853 }
+                .model-tools button:active { background:#1764aa }
+                .model-tools button:disabled { opacity:.45; cursor:wait }
+                .model-tools button:focus-visible, .model-canvas:focus-visible { outline:2px solid #94caff; outline-offset:-2px }
+                @media (pointer:coarse) { .model-tools button { width:44px; height:44px } }
+            `}</style>
+            <canvas className="model-canvas" tabIndex={0} aria-label="Interactive 3D model" ref={canvas}
+                onPointerDown={event => event.currentTarget.focus({ preventScroll: true })}
+                style={{ ...fill, flex: '1 1 0', touchAction: 'none' }} />
+            <div className="model-tools" style={{ display:'flex', flexWrap:'wrap', justifyContent:'center', gap:6 }}>
+                {(['Zoom', 'Rotate', 'Pan'] as const).map((label, i) =>
+                    <div role="group" aria-label={label} key={label} style={{ display:'flex', alignItems:'center', background:'#282c32', borderRadius:6 }}>
+                        <span style={{ padding:'0 6px 0 10px', fontSize:12, color:'#ccd4df' }}>{label}</span>
+                        {commands.slice([0,3,7][i], [3,7,11][i]).map(([id, title, key, icon]) =>
+                            <button type="button" key={id} title={title + ' (' + key + ')'} aria-label={title}
+                                aria-keyshortcuts={key === '+' ? 'Plus' : key} disabled={!ready} onClick={() => move.current?.(id)}>
+                                <Ionicons name={icon} size={19} color="#eef3fc" />
+                            </button>)}
+                    </div>)}
+            </div>
+        </div>;
 }
 
 // Read a bounded page even for multi-gigabyte text and unrecognized binary files.
