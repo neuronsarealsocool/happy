@@ -37,7 +37,7 @@ export function friendlyReadError(error: string | undefined, title: string): str
     }
 
     if (/exceeds the size limit/i.test(error)) {
-        return 'File too large for this reader. The latest PC launcher streams media and downloads up to 5 GiB. In-memory previews are limited to 50 MiB.';
+        return 'This reader cannot open the file. The latest native PC launcher supports files up to 5 GiB.';
     }
     return error;
 }
@@ -47,6 +47,7 @@ export function mimeForPath(path: string): string {
     if (lower.endsWith('.pdf')) return 'application/pdf';
     if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'text/html';
     if (lower.endsWith('.md')) return 'text/markdown';
+    if (/\.(txt|csv|log|json|xml|yaml|yml|ts|tsx|js|jsx|py|css|sql|ini|toml)$/.test(lower)) return 'text/plain';
     if (lower.endsWith('.png')) return 'image/png';
     if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
     if (lower.endsWith('.gif')) return 'image/gif';
@@ -58,5 +59,5 @@ export function mimeForPath(path: string): string {
     if (lower.endsWith('.obj')) return 'model/obj';
     if (lower.endsWith('.stl')) return 'model/stl';
     const media = previewAsset(lower.split(/[\\/]/).pop()!)?.type;
-    return media && /^(audio|video)\//.test(media) ? media : 'application/octet-stream';
+    return media && /^(audio|video|image)\//.test(media) ? media : 'application/octet-stream';
 }

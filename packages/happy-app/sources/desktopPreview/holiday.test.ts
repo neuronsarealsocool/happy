@@ -7,6 +7,15 @@ import { parseMarkdownSpans } from '../components/markdown/parseMarkdownSpans';
 import { mobileHtml } from './mobileHtml';
 
 describe('remote preview', () => {
+    it('accepts all presented file types without guessing prose or traversing folders', () => {
+        const paths = ['report 1.pdf', 'random.bin', 'backup.zip', 'LICENSE', 'custom.abc', 'logs.txt'];
+        const messages = [{ kind: 'tool-call', id: 'files', createdAt: 1, children: [],
+            tool: { name: 'present_files', state: 'completed', completedAt: 2,
+                input: { filepaths: [...paths, '../private', 'https://other.test', 'data:test'] } } }] as Message[];
+        expect(presentedFiles(messages).map(file => file.uri)).toEqual(paths);
+        expect(mimeForPath('backup.zip')).toBe('application/octet-stream');
+        expect(mimeForPath('logs.txt')).toBe('text/plain');
+    });
     it('keeps the real presentation path even when the tool result names just the file', () => {
         const path = '.context/giallo/Giallo.glb';
         const messages = [{ kind: 'tool-call', id: 'p', createdAt: 1, children: [],

@@ -24,7 +24,7 @@ import { VoiceAssistantStatusBar } from '@/components/VoiceAssistantStatusBar';
 import { useDraft } from '@/hooks/useDraft';
 import { useImagePicker } from '@/hooks/useImagePicker';
 import { Modal } from '@/modal';
-import { Modal as PreviewModal } from 'react-native';
+import { Modal as PreviewModal, ScrollView } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { voiceHooks } from '@/realtime/hooks/voiceHooks';
 import { getCurrentVoiceConversationId, getCurrentVoiceSessionDurationSeconds, startRealtimeSession, stopRealtimeSession } from '@/realtime/RealtimeSession';
@@ -1483,7 +1483,9 @@ export function SessionViewLoaded({
             )}
             <CenteredInputWidth horizontalPadding={sessionInputHorizontalPadding}>
                 <AgentQuestionBanner sessionId={sessionId} />
-                {filesPresented.length > 0 && <ArtifactActionRow files={filesPresented.slice(0, 4)} text="" sessionId={sessionId} />}
+                {filesPresented.length > 0 && <ScrollView style={{ maxHeight: 100 }}>
+                    <ArtifactActionRow files={filesPresented} text="" sessionId={sessionId} />
+                </ScrollView>}
             </CenteredInputWidth>
             {showBottomDockDetails && <RigActivityBar metadata={session.metadata} />}
             {composer}

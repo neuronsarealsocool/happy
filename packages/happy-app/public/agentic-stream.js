@@ -34,12 +34,16 @@ async function serve(request, url) {
     if ((range && (!match || !(match[1] || match[2]))) || start > end) {
         return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + size } });
     }
-    const download = url.searchParams.has('download') || !/^(audio|video)\//.test(mime);
+    const download = url.searchParams.has('download');
+    // Never give a project document scripting access to the Messenger origin.
+    const inline = /^(?:audio|video|image)\/[a-z0-9.+-]+$|^(?:application\/pdf|text\/html)$/i.test(mime);
     const headers = new Headers({
         'Cache-Control': 'no-store', 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff',
-        'Content-Type': download ? 'application/octet-stream' : mime,
+        'Content-Type': download ? 'application/octet-stream' : inline ? mime : 'text/plain; charset=utf-8',
         'Content-Length': String(end - start + 1),
-        'Content-Security-Policy': "default-src 'none'; sandbox",
+        'Content-Security-Policy': mime === 'text/html' && !download
+            ? "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'"
+            : "default-src 'none'; sandbox",
         'Cross-Origin-Resource-Policy': 'same-origin',
     });
     if (download) headers.set('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(name).replaceAll("'", '%27'));

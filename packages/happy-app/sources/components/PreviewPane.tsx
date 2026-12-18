@@ -517,6 +517,7 @@ function SessionFilePreview({
         let cancelled = false;
         const controller = new AbortController();
         let objectUrl: string | null = null;
+        const linkedUrls: string[] = [];
         setState({ kind: 'loading' });
 
         (async () => {
@@ -541,7 +542,7 @@ function SessionFilePreview({
                     if (!cancelled) setState({ kind: 'stream', url, mime });
                     return;
                 }
-                if (!response.success || !response.content) {
+                if (!response.success || response.content === undefined) {
                     setState({ kind: 'error', message: friendlyReadError(response.error, target.title) });
                     return;
                 }
@@ -562,6 +563,28 @@ function SessionFilePreview({
                         if (cancelled) return;
                         const result = await sessionReadFile(sessionId, path, controller.signal);
                         return result.success ? result.content : undefined;
+                    }, async (path, type) => {
+                        if (cancelled) return;
+                        const signal = controller.signal;
+                        const result = await sessionReadFile(sessionId, path, signal, {});
+                        if (!result.success || cancelled) return;
+                        let asset: Blob;
+                        if (result.streamSize && result.hash) {
+                            const hash = result.hash;
+                            const url = await openStream(result.streamSize, type, path.split('/').pop()!, signal, async offset => {
+                                const chunk = await sessionReadFile(sessionId, path, signal, { offset, hash });
+                                return chunk.hash === hash ? chunk.content : undefined;
+                            });
+                            const response = await fetch(url, { signal });
+                            if (!response.ok) return;
+                            asset = await response.blob();
+                        } else if (result.content) {
+                            asset = new Blob([decodeBase64(result.content).slice().buffer as ArrayBuffer]);
+                        } else return;
+                        if (cancelled) return;
+                        const link = URL.createObjectURL(asset.slice(0, asset.size, type));
+                        linkedUrls.push(link);
+                        return link;
                     });
                     if (!cancelled) setState({ kind: 'static', html });
                     return;
@@ -589,6 +612,7 @@ function SessionFilePreview({
             cancelled = true;
             controller.abort();
             if (objectUrl) URL.revokeObjectURL(objectUrl);
+            linkedUrls.forEach(url => URL.revokeObjectURL(url));
         };
     }, [projectPath, sessionId, target.id, target.uri]);
 
@@ -617,7 +641,8 @@ function SessionFilePreview({
                 referrerPolicy: 'no-referrer', style: { width: '100%', height: '100%', border: 0, background: 'white' } })}
         </View>;
     }
-    if (state.kind === 'blob' && (/^(audio|video|model)\//.test(state.mime) || state.mime.includes('android.package'))) {
+    if (state.kind === 'blob' && (/^(audio|video|model)\//.test(state.mime) || state.mime.includes('android.package')
+        || state.mime === 'application/octet-stream' || state.mime === 'text/plain')) {
         return <ArtifactViewer sessionId={sessionId} url={state.url} mime={state.mime} name={target.title} />;
     }
     if (state.kind === 'blob' || state.kind === 'site') {

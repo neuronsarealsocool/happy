@@ -21,12 +21,13 @@ export function mobileAsset(reference: string, parent: string) {
 
 // Android can't reach the PC's localhost proxy. Only inline static assets from
 // the document folder; the page never receives an RPC bridge or a file URL.
-export async function mobileHtml(file: string, source: string, read: (path: string) => Promise<string | undefined>) {
+export async function mobileHtml(file: string, source: string, read: (path: string) => Promise<string | undefined>,
+    webAsset?: (path: string, type: string) => Promise<string | undefined>) {
     const normalized = file.replaceAll('\\', '/');
     const root = normalized.slice(0, normalized.lastIndexOf('/') + 1);
     const cache = new Map<string, string>();
     let size = source.length;
-    if (size > MAX_ENCODED_SIZE || root.split('/').includes('..')) throw new Error('Unsupported document');
+    if ((!webAsset && size > MAX_ENCODED_SIZE) || root.split('/').includes('..')) throw new Error('Unsupported document');
 
     async function inline(ref: string, parent: string): Promise<string | undefined> {
         const asset = mobileAsset(ref, parent);
@@ -34,6 +35,11 @@ export async function mobileHtml(file: string, source: string, read: (path: stri
         if (!cache.has(asset.path)) {
             if (cache.size >= MAX_ASSETS) return;
             cache.set(asset.path, '');
+            if (webAsset && !asset.type.startsWith('text/css')) {
+                const url = await webAsset(root + asset.path, asset.type);
+                if (url) cache.set(asset.path, url);
+                return url;
+            }
             const bytes = await read(root + asset.path);
             if (!bytes) return;
             let content = bytes;
@@ -46,7 +52,7 @@ export async function mobileHtml(file: string, source: string, read: (path: stri
         }
         const uri = cache.get(asset.path);
         size += uri?.length ?? 0;
-        if (size > MAX_ENCODED_SIZE) throw new Error('Preview too large');
+        if (!webAsset && size > MAX_ENCODED_SIZE) throw new Error('Preview too large');
         return uri || undefined;
     }
 
@@ -65,7 +71,8 @@ export async function mobileHtml(file: string, source: string, read: (path: stri
 
     const markup = await replaceRefs(source,
         /<(?:script|img|video|audio|source|link)\b[^>]*?\s(?:src|href)\s*=\s*["']([^"']+)["']/gi, '');
-    const policy = "default-src 'none'; img-src data: blob:; media-src data: blob:; font-src data:; style-src 'unsafe-inline' data:; script-src 'unsafe-inline' data:; base-uri 'none'; form-action 'none'; frame-src 'none'";
+    const extra = webAsset ? ' blob:' : '';
+    const policy = `default-src 'none'; img-src data: blob:; media-src data: blob:; font-src data:${extra}; style-src 'unsafe-inline' data:; script-src 'unsafe-inline' data:${extra}; base-uri 'none'; form-action 'none'; frame-src 'none'`;
     return '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
         '<meta name="viewport" content="width=device-width,initial-scale=1">' + markup;
 }

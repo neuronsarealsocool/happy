@@ -1,11 +1,12 @@
 # Happy Agent discovery fallback (Windows, experimental)
 
 Keep agentic-file-parts.mjs beside agentic-agent.mjs. The web app requests
-up to 480 KiB per encrypted reply. In-memory previews and linked assets
-are limited to 50 MiB each. Snapshots expire after 30 seconds of inactivity.
-On a native PC runner, larger standalone files up to 5 GiB use byte ranges
-through a service worker (HTTPS or localhost). Supported audio and video
-can play and seek; other large formats are download only. Keep the preview
+up to 480 KiB per encrypted reply. On a native PC runner, all presented
+file types up to 5 GiB are supported. Files over 50 MiB use byte ranges
+through a service worker (HTTPS or localhost). Text and unknown binaries
+are paged. Browser decoders, device memory and GPU limits still apply,
+particularly to 3D models. Large HTML files run in an isolated frame.
+Keep the preview
 and its tab open during downloads. Reload after a file changes.
 Regular file reads and revision reads keep their existing limits.
 

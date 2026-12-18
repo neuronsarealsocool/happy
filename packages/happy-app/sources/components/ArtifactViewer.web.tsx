@@ -77,6 +77,42 @@ function Model({ url, mime }: ViewerProps) {
         : <canvas aria-label="Interactive 3D model" style={{ ...fill, flex: 1, touchAction: 'none' }} ref={canvas} />;
 }
 
+// Read a bounded page even for multi-gigabyte text and unrecognized binary files.
+function FilePage({ url, mime }: ViewerProps) {
+    const [offset, move] = React.useState(0);
+    const [page, show] = React.useState({ text: '', total: 0 });
+    const binary = mime === 'application/octet-stream';
+    const length = binary ? 512 : 32768;
+    React.useEffect(() => {
+        const abort = new AbortController();
+        const signal = abort.signal;
+        void (async () => {
+            const response = await fetch(url, { headers: { Range: 'bytes=' + offset + '-' + (offset + length - 1) }, signal });
+            if (!response.ok || (response.status !== 206 && Number(response.headers.get('Content-Length')) > length)) {
+                throw new Error('Range unavailable');
+            }
+            const bytes = new Uint8Array(await response.arrayBuffer());
+            const total = Number(response.headers.get('Content-Range')?.split('/')[1] ?? bytes.length);
+            const text = binary ? Array.from({ length: Math.ceil(bytes.length / 16) }, (_, row) => {
+                const chunk = bytes.subarray(row * 16, row * 16 + 16);
+                return (offset + row * 16).toString(16).padStart(9, '0') + '  ' +
+                    Array.from(chunk, n => n.toString(16).padStart(2, '0')).join(' ');
+            }).join('\n') : new TextDecoder().decode(bytes);
+            if (!signal.aborted) show({ text, total });
+        })().catch(() => { if (!signal.aborted) show({ text: 'Preview unavailable. Reload the file.', total: 0 }); });
+        return () => abort.abort();
+    }, [url, offset, length, binary]);
+    return <>
+        <pre style={{ ...fill, flex: 1, overflow: 'auto', textAlign: 'left', whiteSpace: binary ? 'pre' : 'pre-wrap', overflowWrap: 'anywhere' }}>{page.text}</pre>
+        {page.total > length && <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button aria-label="Previous page" disabled={!offset} onClick={() => move(offset - length)}>&larr;</button>
+            <input type="range" aria-label="File page" min={0} max={Math.ceil(page.total / length) - 1}
+                value={offset / length} onChange={e => move(Number(e.target.value) * length)} />
+            <button aria-label="Next page" disabled={offset + length >= page.total} onClick={() => move(offset + length)}>&rarr;</button>
+        </div>}
+    </>;
+}
+
 export function ArtifactViewer(props: ViewerProps) {
     const { mime, url, name, sessionId } = props;
     const [error, failed] = React.useState(false);
@@ -84,7 +120,13 @@ export function ArtifactViewer(props: ViewerProps) {
     const apk = mime.includes('android.package');
     return <div style={{ ...fill, flex: 1, display:'flex', flexDirection:'column', justifyContent:'center', alignItems:'center',
         background:'#151619', color:'#fafafa', font:'15px system-ui', textAlign:'center', gap:12, padding:12, boxSizing:'border-box' }}>
-        {props.streaming && !/^(audio|video)\//.test(mime) ? <span>Files over 50 MiB in this format are download only.</span> : apk ? <>
+        {mime === 'application/octet-stream' || mime === 'text/plain' || mime === 'text/markdown' ? <FilePage {...props} />
+        : mime === 'application/pdf' || mime === 'text/html' ? <iframe src={url} title={name}
+            sandbox={mime === 'text/html' ? 'allow-scripts' : undefined} referrerPolicy="no-referrer"
+            style={{ ...fill, flex: 1, border: 0, background: 'white' }} />
+        : mime.startsWith('image/') ? (error ? <span role="alert">Image unavailable. Download to open locally.</span>
+            : <img src={url} alt={name} onError={() => failed(true)} style={{ ...fill, flex: 1, objectFit: 'contain' }} />)
+        : apk ? <>
             {live ? <Emulator sessionId={sessionId} /> : <span>Install the build on your PC’s Android emulator to test it here.</span>}
             <button onClick={() => setLive(!live)}>{live ? 'Disconnect' : 'Control running emulator'}</button>
         </> : mime.startsWith('model/') ? <Model {...props} /> : error ? <span role="alert">Playback unavailable. Download to open in a compatible player.</span>

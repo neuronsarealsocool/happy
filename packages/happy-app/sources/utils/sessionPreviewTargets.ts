@@ -38,10 +38,15 @@ export function presentedFiles(messages: Message[], projectPath?: string | null)
         const paths: unknown = input?.filepaths;
         const createdAt = message.tool.completedAt ?? message.createdAt;
         if (!Array.isArray(paths) || (latest.length && latest[0].createdAt >= createdAt)) continue;
+        // Explicit file presentations aren't guesses from prose. Keep exact names,
+        // including extensionless files and spaces, but never accept a URL.
         const files = paths.filter((path): path is string => typeof path === 'string' &&
-            PREVIEW_EXT_RE.test(path) && !/^[a-z]+:\/\//i.test(path) && !path.split(/[\\/]/).includes('..'));
+            !!path.trim() && !/[\x00-\x1f]/.test(path) && !/^(?![a-z]:[\\/])[^/\\]+:/i.test(path) &&
+            !/^[\\/]{2}|[\\/]$/.test(path) && !path.split(/[\\/]/).includes('..'));
         if (files.length) latest = [...new Set(files)].map(path => {
-            const uri = normalizeSessionFilePath(path, projectPath);
+            const normalized = path.replaceAll('\\', '/').replace(/^\.\//, '');
+            const uri = projectPath && !isAbsolutePath(normalized)
+                ? projectPath.replaceAll('\\', '/').replace(/\/+$/, '') + '/' + normalized : normalized;
             return { id: message.id + ':file:' + uri, uri, title: titleForUri(uri),
                 kind: 'file', source: 'detected', createdAt };
         });
