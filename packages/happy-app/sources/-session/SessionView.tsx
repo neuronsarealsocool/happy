@@ -1286,6 +1286,7 @@ export function SessionViewLoaded({
 
     React.useEffect(() => {
         const handle = setTimeout(() => {
+            if (Platform.OS === 'web' && document.activeElement?.closest('.model-canvas, .model-tools')) return;
             composerHandleRef.current?.focus();
         }, 50);
 

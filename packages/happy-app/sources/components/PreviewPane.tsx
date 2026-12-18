@@ -616,6 +616,19 @@ function SessionFilePreview({
         };
     }, [projectPath, sessionId, target.id, target.uri]);
 
+    // Only transfer focus if the user hasn't moved on during the remote file read.
+    const focusModel = React.useRef(true);
+    React.useLayoutEffect(() => {
+        if (Platform.OS !== 'web' || state.kind !== 'loading' || !mimeForPath(target.uri).startsWith('model/')) return;
+        const cancel = () => { focusModel.current = false; };
+        document.addEventListener('focusin', cancel);
+        document.addEventListener('input', cancel);
+        return () => {
+            document.removeEventListener('focusin', cancel);
+            document.removeEventListener('input', cancel);
+        };
+    }, [state.kind, target.uri]);
+
     if (state.kind === 'loading') {
         return (
             <View style={styles.empty}>
@@ -625,7 +638,7 @@ function SessionFilePreview({
     }
 
     if (state.kind === 'stream') {
-        return <ArtifactViewer sessionId={sessionId} url={state.url} mime={state.mime} name={target.title} streaming />;
+        return <ArtifactViewer sessionId={sessionId} url={state.url} mime={state.mime} name={target.title} focusModel={focusModel.current} streaming />;
     }
     if (state.kind === 'markdown') {
         return (
@@ -643,7 +656,7 @@ function SessionFilePreview({
     }
     if (state.kind === 'blob' && (/^(audio|video|model)\//.test(state.mime) || state.mime.includes('android.package')
         || state.mime === 'application/octet-stream' || state.mime === 'text/plain')) {
-        return <ArtifactViewer sessionId={sessionId} url={state.url} mime={state.mime} name={target.title} />;
+        return <ArtifactViewer sessionId={sessionId} url={state.url} mime={state.mime} name={target.title} focusModel={focusModel.current} />;
     }
     if (state.kind === 'blob' || state.kind === 'site') {
         if (state.kind === 'blob' && state.mime.startsWith('image/')) {

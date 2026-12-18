@@ -75,8 +75,11 @@ const commands: [CameraAction, string, string, React.ComponentProps<typeof Ionic
     ['panDown', 'Pan down', 'Shift+ArrowDown', 'arrow-down'],
 ];
 
-function Model({ url, mime }: ViewerProps) {
+function Model({ url, mime, focusModel = true }: ViewerProps) {
     const canvas = React.useRef<HTMLCanvasElement>(null);
+    React.useLayoutEffect(() => {
+        if (focusModel) canvas.current?.focus({ preventScroll: true });
+    }, [url, focusModel]);
     const move = React.useRef<((action: CameraAction) => void) | null>(null);
     const [ready, setReady] = React.useState(false);
     const [error, setError] = React.useState(false);
