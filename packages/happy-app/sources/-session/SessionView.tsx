@@ -953,6 +953,7 @@ export function SessionViewLoaded({
     const realtimeStatus = useRealtimeStatus();
     const { messages, isLoaded } = useSessionMessages(sessionId);
     const previewFocused = useIsFocused();
+    const previewSince = React.useMemo(() => Date.now(), [sessionId]);
     const filesPresented = React.useMemo(() => Platform.OS === 'web'
         ? presentedFiles(messages, session.metadata?.path) : [], [messages, session.metadata?.path]);
     const sessionProfilePicture = useSessionProfilePicture(sessionId);
@@ -1294,10 +1295,9 @@ export function SessionViewLoaded({
 
     React.useEffect(() => {
         if (!isLoaded || !previewFocused) return;
-        // A later summary may mention other files. Only an actual presentation can auto-open.
-        const target = filesPresented[0] ?? discoverSessionPreviewTarget(messages, { projectPath: session.metadata?.path });
-        registerDetectedPreview(sessionId, target, !!filesPresented.length);
-    }, [messages, registerDetectedPreview, session.metadata?.path, sessionId, filesPresented, isLoaded, previewFocused]);
+        const target = discoverSessionPreviewTarget(messages, { projectPath: session.metadata?.path });
+        registerDetectedPreview(sessionId, target, !!target && target.id === filesPresented[0]?.id && target.createdAt >= previewSince);
+    }, [messages, registerDetectedPreview, session.metadata?.path, sessionId, filesPresented, isLoaded, previewFocused, previewSince]);
 
     React.useEffect(() => {
         if (!isLoaded) {
@@ -1335,7 +1335,7 @@ export function SessionViewLoaded({
             composerHandleRef.current?.focus();
         });
         const unregisterPreview = registerShortcutHandler('pane.openPreview', () => {
-            const latestPreviewTarget = filesPresented[0] ?? discoverSessionPreviewTarget(messages, { projectPath: session.metadata?.path });
+            const latestPreviewTarget = discoverSessionPreviewTarget(messages, { projectPath: session.metadata?.path });
             togglePreviewTarget(sessionId, latestPreviewTarget);
         });
         const unregisterAttach = registerShortcutHandler('composer.attach', () => {
@@ -1361,7 +1361,7 @@ export function SessionViewLoaded({
             unregisterStop();
             unregisterCopyLatest();
         };
-    }, [filesPresented, handleAbort, isDisconnected, messages, pickFiles, registerShortcutHandler, session.metadata?.path, sessionId, sessionStatus.state, togglePreviewTarget]);
+    }, [handleAbort, isDisconnected, messages, pickFiles, registerShortcutHandler, session.metadata?.path, sessionId, sessionStatus.state, togglePreviewTarget]);
 
     React.useEffect(() => {
         if (!canResume || resumingSession || attemptedAutoResumeRef.current === sessionId) {

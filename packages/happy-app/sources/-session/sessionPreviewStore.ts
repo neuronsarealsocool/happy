@@ -9,7 +9,6 @@ type SessionPreviewState = {
     mode: RightPaneMode;
     isOpen: boolean;
     suppressedTargetId: string | null;
-    viewedPresentation: Pick<SessionPreviewTarget, 'id' | 'createdAt'> | null;
     width: number | null;
     refreshSignal: number;
 };
@@ -36,7 +35,6 @@ const defaultState: SessionPreviewState = {
     mode: 'files',
     isOpen: false,
     suppressedTargetId: null,
-    viewedPresentation: null,
     width: null,
     refreshSignal: 0,
 };
@@ -88,13 +86,10 @@ export const useSessionPreviewStore = create<SessionPreviewStore>((set) => ({
         if (!target) return;
         set((state) => {
             const current = getSessionState(state, sessionId);
-            // Discovery alone did not mean "viewed" in older persisted sessions.
-            const viewed = current.viewedPresentation;
-            if (autoOpen && viewed && (viewed.id === target.id || viewed.createdAt > target.createdAt)) return state;
-            if (!autoOpen && current.target?.id === target.id) return state;
+            if (current.target?.id === target.id) return state;
             if (current.isOpen && current.target?.source === 'explicit'
                 && (Platform.OS === 'android' || target.createdAt <= current.target.createdAt)) return state;
-            const refreshing = autoOpen
+            const refreshing = (autoOpen && current.suppressedTargetId !== target.id)
                 || (current.isOpen && current.mode === 'preview' && current.target?.uri === target.uri);
             const sessions = {
                 ...state.sessions,
@@ -103,7 +98,6 @@ export const useSessionPreviewStore = create<SessionPreviewStore>((set) => ({
                     target,
                     mode: 'preview' as const,
                     isOpen: refreshing,
-                    viewedPresentation: autoOpen ? { id: target.id, createdAt: target.createdAt } : viewed,
                     suppressedTargetId: refreshing ? null : target.id,
                 },
             };

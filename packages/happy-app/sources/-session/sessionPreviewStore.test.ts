@@ -1,5 +1,3 @@
-import { presentedFiles } from '../utils/sessionPreviewTargets';
-import type { Message } from '../sync/typesMessage';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-native', () => ({
@@ -28,31 +26,6 @@ describe('sessionPreviewStore', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         installLocalStorage();
-    });
-
-    it('opens an unseen historical presentation once, even across browser reloads', async () => {
-        const files = (callId: string, completedAt: number, id: string) => ({
-            kind: 'tool-call', id, createdAt: completedAt, children: [],
-            tool: { name: 'present_files', callId, state: 'completed', completedAt,
-                input: { filepaths: ['GT/Rosso.glb', 'GT/Rosso.blend'] } },
-        } as Message);
-        const first = files('original', 1, 'a');
-        const [target] = presentedFiles([files('new', 2, 'b'), first]);
-        let state = (await loadStore()).useSessionPreviewStore.getState;
-        state().registerDetectedPreview('chat', target);
-        state = (await loadStore()).useSessionPreviewStore.getState;
-        state().registerDetectedPreview('chat', target, true);
-        expect(state().sessions.chat).toMatchObject({ isOpen: true, target: { uri: 'GT/Rosso.glb', createdAt: 2 } });
-        state().collapsePane('chat');
-        state = (await loadStore()).useSessionPreviewStore.getState;
-        for (const message of [first, files('new', 2, 'rebuilt')]) {
-            state().registerDetectedPreview('chat', presentedFiles([message])[0], true);
-            expect(state().sessions.chat.isOpen).toBe(false);
-        }
-        state().registerDetectedPreview('other', target, true);
-        expect(state().sessions.other.isOpen).toBe(true);
-        state().registerDetectedPreview('chat', presentedFiles([files('revision', 3, 'c')])[0], true);
-        expect(state().sessions.chat.isOpen).toBe(true);
     });
 
     it('keeps detected previews collapsed by default', async () => {
