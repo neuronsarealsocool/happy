@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import type { CameraAction } from '@/desktopPreview/model';
+import type { Preset } from '@/desktopPreview/studio';
 import type { ViewerProps } from './ArtifactViewer';
 import { sessionBash } from '@/sync/ops';
 import { emulatorCommand, gesture } from '@/desktopPreview/emulator';
@@ -81,9 +82,21 @@ function Model({ url, mime, focusModel = true }: ViewerProps) {
         if (focusModel) canvas.current?.focus({ preventScroll: true });
     }, [url, focusModel]);
     const move = React.useRef<((action: CameraAction) => void) | null>(null);
+    const lighting = React.useRef<((preset: Preset) => void) | null>(null);
+    const [reference, setReference] = React.useState<string>();
+    const [still, setStill] = React.useState(false);
+    const picker = React.useRef<HTMLInputElement>(null);
+    const select = React.useRef<HTMLSelectElement>(null);
+    React.useEffect(() => () => {
+        if (reference?.startsWith('blob:')) URL.revokeObjectURL(reference);
+    }, [reference]);
     const [ready, setReady] = React.useState(false);
     const [error, setError] = React.useState(false);
     React.useEffect(() => {
+        setReady(false);
+        setStill(false);
+        setReference(undefined);
+        if (select.current) select.current.value = 'Studio';
         const abort = new AbortController();
         let dispose: (() => void) | undefined;
         import('@/desktopPreview/model').then(async module => {
@@ -93,6 +106,8 @@ function Model({ url, mime, focusModel = true }: ViewerProps) {
                 if (abort.signal.aborted) dispose?.();
                 else {
                     move.current = viewer.move;
+                    lighting.current = viewer.setPreset;
+                    setReference(viewer.render);
                     setReady(true);
                 }
             }
@@ -102,7 +117,7 @@ function Model({ url, mime, focusModel = true }: ViewerProps) {
     return error ? <span role="alert">Unable to load model. Use a self-contained GLB, glTF, STL or OBJ and a WebGL browser.</span>
         : <div role="group" aria-label="3D viewer" style={{ ...fill, flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}
             onKeyDown={event => {
-                if (!move.current || event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return;
+                if (still || event.target === select.current || !move.current || event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented) return;
                 const key = event.key === '=' ? '+' : event.shiftKey && event.key.startsWith('Arrow')
                     ? 'Shift+' + event.key : event.key;
                 const command = commands.find(item => item[2] === key);
@@ -119,16 +134,40 @@ function Model({ url, mime, focusModel = true }: ViewerProps) {
                 .model-tools button:focus-visible, .model-canvas:focus-visible { outline:2px solid #94caff; outline-offset:-2px }
                 @media (pointer:coarse) { .model-tools button { width:44px; height:44px } }
             `}</style>
+            <div style={{display:'flex', gap:8, justifyContent:'center', flexWrap:'wrap', colorScheme:'dark'}}>
+                <select aria-label="Lighting environment" ref={select} disabled={!ready || still}
+                    style={{background:'#282c32', color:'white', border:0, borderRadius:6, padding:'8px 12px'}}
+                    onChange={e => lighting.current?.(e.currentTarget.value as Preset)}>
+                    {(['Studio', 'Daylight', 'Dark Studio', 'Original Scene'] as const).map(name =>
+                        <option key={name}>{name}</option>)}
+                </select>
+                <input type="file" ref={picker} hidden accept="image/png,image/jpeg,image/webp"
+                    onChange={e => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setReference(URL.createObjectURL(file));
+                        setStill(true);
+                        e.target.value = '';
+                    }} />
+                <button type="button" disabled={!ready} style={{background:'#282c32', color:'white', border:0, borderRadius:6, padding:'8px 12px', cursor:'pointer'}}
+                    onClick={() => {
+                        if (!reference) return picker.current?.click();
+                        setStill(!still);
+                        if (still) requestAnimationFrame(() => canvas.current?.focus());
+                    }}>{still ? 'Interactive 3D' : reference ? 'Original render' : 'Load render'}</button>
+            </div>
+            {still && <img src={reference} alt="Original render" style={{...fill, flex:'1 1 0', objectFit:'contain'}}
+                onError={() => { setStill(false); setReference(undefined); }} />}
             <canvas className="model-canvas" tabIndex={0} aria-label="Interactive 3D model" ref={canvas}
                 onPointerDown={event => event.currentTarget.focus({ preventScroll: true })}
-                style={{ ...fill, flex: '1 1 0', touchAction: 'none' }} />
+                style={{ ...fill, display: still ? 'none' : 'block', flex: '1 1 0', touchAction: 'none' }} />
             <div className="model-tools" style={{ display:'flex', flexWrap:'wrap', justifyContent:'center', gap:6 }}>
                 {(['Zoom', 'Rotate', 'Pan'] as const).map((label, i) =>
                     <div role="group" aria-label={label} key={label} style={{ display:'flex', alignItems:'center', background:'#282c32', borderRadius:6 }}>
                         <span style={{ padding:'0 6px 0 10px', fontSize:12, color:'#ccd4df' }}>{label}</span>
                         {commands.slice([0,3,7][i], [3,7,11][i]).map(([id, title, key, icon]) =>
                             <button type="button" key={id} title={title + ' (' + key + ')'} aria-label={title}
-                                aria-keyshortcuts={key === '+' ? 'Plus' : key} disabled={!ready} onClick={() => move.current?.(id)}>
+                                aria-keyshortcuts={key === '+' ? 'Plus' : key} disabled={!ready || still} onClick={() => move.current?.(id)}>
                                 <Ionicons name={icon} size={19} color="#eef3fc" />
                             </button>)}
                     </div>)}

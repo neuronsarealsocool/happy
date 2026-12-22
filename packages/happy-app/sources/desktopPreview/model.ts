@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { studioSetup, type Preset } from './studio';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -35,6 +36,8 @@ export async function renderModel(canvas: HTMLCanvasElement, url: string, mime: 
     pivot.add(model);
     pivot.scale.setScalar(1 / sphere.radius);
     pivot.position.copy(sphere.center).multiplyScalar(-1 / sphere.radius);
+    pivot.updateMatrixWorld(true);
+    const studioView = studioSetup(model, sphere, pivot);
     const light = new T.DirectionalLight(0xfff5e7, 1.9);
     light.position.set(3, 5, 4);
     light.castShadow = true;
@@ -42,39 +45,66 @@ export async function renderModel(canvas: HTMLCanvasElement, url: string, mime: 
     Object.assign(light.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 0.1, far: 14 });
     light.shadow.camera.updateProjectionMatrix();
     light.shadow.normalBias = 0.003;
-    model.traverse(node => { if (node instanceof T.Mesh) node.castShadow = true; });
+    model.traverse(node => {
+        if (node instanceof T.Mesh) node.castShadow = ![node.material].flat().some(m =>
+            m.emissive?.getHex() && m.emissiveIntensity > 1);
+    });
     const floor = new T.Mesh(new T.PlaneGeometry(12, 12), new T.ShadowMaterial({ opacity: 0.6 }));
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = new T.Box3().setFromObject(pivot).min.y - 0.002;
+    floor.material.side = T.DoubleSide;
+    floor.position.y = studioView.floorY - 0.002;
     floor.receiveShadow = true;
     const rim = new T.DirectionalLight(0xc6deff, 1.5);
     rim.position.set(-3, 2, -4);
-    scene.add(pivot, floor, light, rim);
+    scene.add(pivot, floor, light, rim, studioView.rig);
     const mixer = new T.AnimationMixer(model);
     if (animations.length) mixer.clipAction(animations[0]).play();
-    const camera = new T.PerspectiveCamera(42, 1, 0.01, 200);
-    camera.position.set(1, 0.6, 2);
+    const camera = new T.PerspectiveCamera(studioView.fov, 1, 0.005, 200);
     const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.shadowMap.type = T.PCFShadowMap;
+    light.shadow.radius = 5;
     renderer.toneMapping = T.ACESFilmicToneMapping;
     const studio = new RoomEnvironment();
     const generator = new T.PMREMGenerator(renderer);
-    const environment = generator.fromScene(studio, 0.04);
+    const environment = generator.fromScene(studio, 0.015);
     scene.environment = environment.texture;
-    scene.environmentIntensity = 0.75;
+    const setPreset = (preset: Preset) => {
+        const dark = preset === 'Dark Studio';
+        const day = preset === 'Daylight';
+        const original = preset === 'Original Scene';
+        const authored = original && (studioView.embedded.length + studioView.rig.children.length > 0);
+        studioView.rig.visible = original;
+        for (const source of studioView.embedded) source.visible = original;
+        light.visible = rim.visible = !authored;
+        floor.visible = !original;
+        light.position.set(day ? 4 : -4, day ? 7 : 6, 2);
+        light.color.set(day ? 0xffedcd : 0xffffff);
+        light.intensity = day ? 2.8 : dark ? 0.8 : 1.32;
+        rim.position.set(1, 4, -4);
+        rim.color.set(dark ? 0x90baff : 0xffffff);
+        rim.intensity = dark ? 2.4 : day ? 0.55 : 1.14;
+        renderer.toneMappingExposure = dark ? 0.88 : 1.1;
+        scene.environmentIntensity = dark ? 0.38 : authored ? 0.42 : day ? 1.25 : 1;
+        canvas.style.background = original ? studioView.world?.getStyle() ?? '#45474c'
+            : dark ? 'linear-gradient(#0a0b10,#272c36 60%,#121318 85%)'
+            : day ? 'linear-gradient(#8ab9e6,#edf8ff 57%,#e4e2dc 78%)'
+            : 'linear-gradient(#29292d,#767678 58%,#fafafa 78%)';
+    };
+    setPreset('Studio');
     studio.dispose();
     generator.dispose();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     const controls = new OrbitControls(camera, canvas);
     controls.maxDistance = 80;
     controls.minDistance = 0.05;
-    const home = camera.position.clone().normalize();
+    const { home, target } = studioView;
+    controls.target.copy(target);
     let fit = 0;
     const move = (action: CameraAction) => {
         const offset = camera.position.clone().sub(controls.target);
         if (action === 'reset') {
-            controls.target.set(0, 0, 0);
+            controls.target.copy(target);
             offset.copy(home).multiplyScalar(fit);
         } else if (action === 'in' || action === 'out') {
             offset.multiplyScalar(action === 'in' ? 0.8 : 1.25);
@@ -98,8 +128,11 @@ export async function renderModel(canvas: HTMLCanvasElement, url: string, mime: 
         if (!w || !h) return;
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
-        const nextFit = 3.1 / Math.min(1, camera.aspect);
-        if (!fit) camera.position.setLength(nextFit);
+        camera.fov = studioView.verticalFov(camera.aspect);
+        const nextFit = studioView.fit(Math.max(1, camera.aspect));
+        controls.maxDistance = Math.max(80, nextFit * 2);
+        camera.far = controls.maxDistance * 3;
+        if (!fit) camera.position.copy(home).multiplyScalar(nextFit).add(target);
         else camera.position.sub(controls.target).multiplyScalar(nextFit / fit).add(controls.target);
         fit = nextFit;
         camera.updateProjectionMatrix();
@@ -108,6 +141,7 @@ export async function renderModel(canvas: HTMLCanvasElement, url: string, mime: 
     resize.observe(canvas);
     const clock = new T.Clock();
     renderer.setAnimationLoop(() => {
+        if (!canvas.clientWidth || !canvas.clientHeight) return;
         mixer.update(clock.getDelta());
         controls.update();
         renderer.render(scene, camera);
@@ -128,5 +162,5 @@ export async function renderModel(canvas: HTMLCanvasElement, url: string, mime: 
         });
         renderer.dispose();
     };
-    return { move, dispose };
+    return { move, dispose, setPreset, render: studioView.render };
 }

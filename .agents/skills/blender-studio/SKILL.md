@@ -27,7 +27,15 @@ PBR surfaces and detailed silhouettes. Save an editable .blend and export a
 self-contained .glb with modifiers applied, excluding the studio and cameras.
 Render at least two useful angles with soft studio lighting. Inspect the actual
 images with an image viewer, fix visible issues and render again. Reimport the
-GLB separately to verify geometry, materials and scale. Before delivery, run
+GLB separately to verify geometry, materials and scale. For interactive previews,
+save the .blend with the primary perspective camera active. Use standard Y-up
+export, unchanged world coordinates, and render a matching PNG up to 12 MiB.
+Run Blender --background --factory-startup --disable-autoexec <scene.blend>
+--python-exit-code 1 --python <this skill directory>/package_preview.py --
+<raw.glb> <primary.png> <final.glb>. This embeds the reference image, camera,
+lighting and world color. Present the final GLB, not the intermediate export.
+For orthographic-only scenes deliver the raw GLB and separate image instead.
+Before delivery, run
 Blender with --background --factory-startup --disable-autoexec --python-exit-code 1
 --python <this skill directory>/verify.py -- <scene.blend> <export.glb>.
 Fix any failure before presenting the model. Report any skipped visual checks.
