@@ -10,6 +10,19 @@ function sessionReadablePath(uri: string): string {
     return decoded.replace(/^\/([A-Za-z]:\/)/, '$1');
 }
 
+export function fileLocation(uri: string, projectPath?: string | null) {
+    let file: string;
+    try { file = sessionReadablePath(uri).replaceAll('\\', '/'); } catch { return null; }
+    if (!/^(?:[a-z]:\/|\/)/i.test(file)) {
+        if (!projectPath || file.startsWith('~/')) return null;
+        file = projectPath.replaceAll('\\', '/').replace(/\/+$/, '') + '/' + file.replace(/^\.\//, '');
+    }
+    if (file.split('/').includes('..') || /[\x00-\x1f]/.test(file)) return null;
+    const windows = /^[a-z]:\//i.test(file);
+    const path = windows ? file.replaceAll('/', '\\') : file;
+    return { path, windows, folder: path.slice(0, file.lastIndexOf('/') + 1) };
+}
+
 export function sessionReadablePathCandidates(uri: string, projectPath?: string | null): string[] {
     const primary = sessionReadablePath(uri);
     const relative = projectRelativePath(primary, projectPath);

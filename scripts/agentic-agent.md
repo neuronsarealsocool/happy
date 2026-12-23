@@ -8,7 +8,10 @@ policy, not an OS restriction. The skill checks the exporter and reimports
 the GLB; inspect the actual script and execution log to verify authorship.
 Existing third-party models can still be viewed without Blender.
 
-Keep agentic-file-parts.mjs beside agentic-agent.mjs. The web app requests
+Keep agentic-file-parts.mjs and agentic-file-actions.mjs beside agentic-agent.mjs.
+The desktopFile RPC reveals local project files in Windows Explorer or opens
+supported documents in the PC's default app. Restart the idle agent after updating.
+The web app requests
 up to 480 KiB per encrypted reply. On a native PC runner, all presented
 file types up to 5 GiB are supported. Files over 50 MiB use byte ranges
 through a service worker (HTTPS or localhost). Text and unknown binaries

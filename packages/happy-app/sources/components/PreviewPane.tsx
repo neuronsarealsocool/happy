@@ -3,7 +3,7 @@ import * as React from 'react';
 import { ActivityIndicator, Image, LayoutChangeEvent, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { decodeBase64 } from '@/encryption/base64';
-import { sessionReadFile } from '@/sync/ops';
+import { desktopFile, sessionReadFile } from '@/sync/ops';
 import { openStream } from '@/desktopPreview/stream';
 import { openExternalUrl } from '@/utils/openExternalUrl';
 import { MarkdownView } from '@/components/markdown/MarkdownView';
@@ -11,7 +11,7 @@ import { NativeOptionsPicker } from '@/components/NativeOptionsPicker';
 import { canEmbedSessionPreviewUrl, isLoopbackPreviewHost, type SessionPreviewTarget, type SessionPreviewViewport } from '@/utils/sessionPreviewTargets';
 import { registerSessionPreview, type RightPaneMode } from '@/-session/sessionPreviewStore';
 import { browserAddress, navigate, openHtmlSite, type BrowserFrameHistory } from '@/desktopPreview/browser';
-import { friendlyReadError, mimeForPath, sessionReadablePathCandidates } from '@/desktopPreview/sessionFiles';
+import { fileLocation, friendlyReadError, mimeForPath, sessionReadablePathCandidates } from '@/desktopPreview/sessionFiles';
 import { mobileHtml } from '@/desktopPreview/mobileHtml';
 import { ArtifactViewer } from './ArtifactViewer';
 
@@ -77,9 +77,34 @@ export const PreviewPane = React.memo(function PreviewPane({
         setViewport(target?.preferredViewport ?? 'responsive');
     }, [target?.id, target?.preferredViewport]);
 
-    const handleOpenExternal = React.useCallback(() => {
-        if (target) openExternalUrl(externalUriForTarget(target));
-    }, [target]);
+    const file = Platform.OS === 'web' && target?.kind === 'file' ? fileLocation(target.uri, projectPath) : null;
+    const [feedback, setFeedback] = React.useState('');
+    const [busy, setBusy] = React.useState(false);
+    React.useEffect(() => { setFeedback(''); }, [target?.id, sessionId]);
+    async function fileAction(action: 'open' | 'reveal' | 'copy') {
+        if (busy || !file) return;
+        setBusy(true);
+        setFeedback('');
+        try {
+            if (action === 'copy') {
+                await navigator.clipboard.writeText(file.path);
+                setFeedback('Full file path copied.');
+            } else {
+                await desktopFile(sessionId, file.path, action);
+                setFeedback(action === 'open' ? 'Opened on your PC.' : 'Sent to File Explorer on your PC.');
+            }
+        } catch (error) {
+            setFeedback(action === 'copy' ? 'Clipboard unavailable. Select the path to copy it manually.'
+                : error instanceof Error ? error.message : 'Could not reach your PC.');
+        } finally {
+            setBusy(false);
+        }
+    }
+    function handleOpenExternal() {
+        if (!target) return;
+        if (Platform.OS === 'web' && target.kind === 'file') return void fileAction('open');
+        void openExternalUrl(externalUriForTarget(target));
+    }
 
     const handleAddressSubmit = React.useCallback(() => {
         const uri = browserAddress(addressText);
@@ -133,6 +158,7 @@ export const PreviewPane = React.memo(function PreviewPane({
                             <IconButton
                                 icon="open-outline"
                                 label="Open externally"
+                                disabled={Platform.OS === 'web' && target.kind === 'file' && (busy || !file?.windows)}
                                 onPress={handleOpenExternal}
                             />
                         </>
@@ -174,6 +200,22 @@ export const PreviewPane = React.memo(function PreviewPane({
                 </View>
             ) : null}
 
+            {canPreview && file && (
+                <View style={styles.addressBar}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text selectable accessibilityLabel="File location"
+                            style={{ color: theme.colors.textSecondary, fontSize: 12 }}>
+                            {feedback.startsWith('Clipboard unavailable') ? file.path : file.folder}
+                        </Text>
+                        {!!feedback && <Text accessibilityLiveRegion="polite"
+                            style={{ color: theme.colors.text, fontSize: 12 }}>{feedback}</Text>}
+                    </View>
+                    <IconButton icon="copy-outline" label="Copy file path" disabled={busy}
+                        onPress={() => fileAction('copy')} />
+                    {file.windows && <IconButton icon="folder-open-outline" label="Show in folder" disabled={busy}
+                        onPress={() => fileAction('reveal')} />}
+                </View>
+            )}
             {canEmbedUrl && !directMedia && !localPreviewDenied ? (
                 <View style={styles.viewportBar}>
                     <View style={styles.viewportToggle}>
@@ -835,6 +877,7 @@ function IconButton({
             accessibilityLabel={label}
             accessibilityRole="button"
             disabled={disabled}
+            {...(Platform.OS === 'web' ? { title: label } : {})}
             onPress={onPress}
             hitSlop={6}
             style={({ pressed }) => [styles.iconButton, (pressed || disabled) && styles.pressed]}

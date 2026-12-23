@@ -21,6 +21,15 @@ describe('Rig session RPC capability gates', () => {
         });
     });
 
+    it('routes PC actions separately from ordinary reads and shell commands', async () => {
+        const { desktopFile } = await import('./ops');
+        sessionRPC.mockResolvedValue({ success: true });
+        for (const action of ['open', 'reveal'] as const) {
+            await desktopFile('rig', 'D:/GT/Red car.glb', action);
+            expect(sessionRPC).toHaveBeenLastCalledWith('rig', 'desktopFile', { path: 'D:/GT/Red car.glb', action });
+        }
+    });
+
     it('calls the encrypted session-scoped abort RPC with an empty payload', async () => {
         const { sessionAbort } = await import('./ops');
         await sessionAbort('rig');

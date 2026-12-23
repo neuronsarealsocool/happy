@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createFileReader, readRange } from './agentic-file-parts.mjs';
+import { desktopFileAction } from './agentic-file-actions.mjs';
 
 // Use a separately built Happy Agent v2026.12.3, never modify the installed binary or pnpm store.
 const root = process.env.AGENTIC_AGENT_SOURCE;
@@ -36,6 +37,10 @@ const edits = {
         '2efccea448a983377d745e143b4e7d8313a0768924f717a21745c0de1b8489b1',
         'async readFile(ctx, agentId, request) {',
         `async readFile(ctx, agentId, request) {
+            if (request.desktopAction) {
+                const root = await this.#readRoot(ctx, agentId);
+                return this.#files.read(root, { path: request.path }, undefined, undefined, request.desktopAction);
+            }
             if (request.previewPart !== undefined) {
                 const root = await this.#readRoot(ctx, agentId);
                 if (request.stream && request.previewPart === 0) {
@@ -55,8 +60,12 @@ registerHooks({
                 throw new Error('Unsupported Happy Agent project reader.');
             }
             const source = bytes.toString()
-                .replace('async read(root, query, maximumBytes = MAX_FILE_BYTES)', 'async read(root, query, maximumBytes = MAX_FILE_BYTES, stream)')
+                .replace('async read(root, query, maximumBytes = MAX_FILE_BYTES)', 'async read(root, query, maximumBytes = MAX_FILE_BYTES, stream, desktopAction)')
                 .replace('this.#assertSize(information.size, maximumBytes);', `
+                    if (desktopAction) {
+                        if (!this.#runners.native(root.runnerId)) return { success: false, error: 'The runner is not local.' };
+                        return (${desktopFileAction.toString()})(path, desktopAction);
+                    }
                     if (stream) {
                         if (!this.#runners.native(root.runnerId) ||
                             (stream.offset === undefined && information.size <= MAX_FILE_BYTES)) return null;
@@ -72,8 +81,19 @@ registerHooks({
             if (createHash('sha256').update(bytes).digest('hex') !== hash || !bytes.toString().includes(before)) {
                 throw new Error('Unsupported Happy Agent file bridge build.');
             }
-            const source = 'const readPreview = (' + createFileReader.toString() + ')();\n' +
+            let source = 'const readPreview = (' + createFileReader.toString() + ')();\n' +
                 bytes.toString().replace(before, after);
+            if (file === 'handleHappySessionRpc.js') {
+                source = source.replace('"readFile",', '"desktopFile", "readFile",')
+                    .replace('if (options.method === "readFile") {', `
+                        if (options.method === "desktopFile") {
+                            const request = options.params;
+                            if (!Value.Check(happyReadFileRequestSchema, request) ||
+                                !['reveal', 'open'].includes(request.action)) return invalidRead();
+                            return options.readFile({ path: request.path, desktopAction: request.action });
+                        }
+                        if (options.method === "readFile") {`);
+            }
             return { format: 'module', source, shortCircuit: true };
         }
         if (!url.endsWith(provider)) return nextLoad(url, context);

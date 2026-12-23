@@ -4,6 +4,7 @@
  */
 
 import { readPreviewParts } from '../desktopPreview/readParts';
+import { windowsFileCommand } from '../desktopPreview/windowsFile';
 import { apiSocket } from './apiSocket';
 import { sync, type SessionReconnectData } from './sync';
 import { storage } from './storage';
@@ -59,6 +60,24 @@ interface SessionModeChangeRequest {
 interface SessionGoalActionRequest {
     action: 'clear' | 'stop' | 'edit';
     objective?: string;
+}
+
+export async function desktopFile(sessionId: string, path: string, action: 'open' | 'reveal') {
+    const metadata = storage.getState().sessions[sessionId]?.metadata;
+    if (metadata?.path && !isRigMetadata(metadata) && rigCanUseShell(metadata)) {
+        const result = await sessionBash(sessionId, {
+            cwd: metadata.path, command: windowsFileCommand(metadata.path, path, action), timeout: 15000,
+        });
+        if (!result.success || result.exitCode !== 0) throw new Error('Check the file location and default app on your PC.');
+        return;
+    }
+    if (!metadata || !rigCanReadFiles(metadata)) {
+        throw new Error('Opening files on the PC requires a connected Happy Agent session.');
+    }
+    const request = { path, action };
+    const result = await apiSocket.sessionRPC<{ success?: boolean; error?: string }, typeof request>(
+        sessionId, 'desktopFile', request);
+    if (!result?.success) throw new Error(result?.error || 'Reconnect the Windows agent and try again.');
 }
 
 // Bash operation types
