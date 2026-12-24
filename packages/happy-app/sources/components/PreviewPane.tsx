@@ -548,8 +548,8 @@ function SessionFilePreview({
     const [state, setState] = React.useState<
         | { kind: 'loading' }
         | { kind: 'error'; message: string }
-        | { kind: 'blob'; url: string; mime: string }
-        | { kind: 'stream'; url: string; mime: string }
+        | { kind: 'blob'; url: string; mime: string; blendPath?: string }
+        | { kind: 'stream'; url: string; mime: string; blendPath?: string }
         | { kind: 'site'; url: string }
         | { kind: 'static'; html: string }
         | { kind: 'markdown'; text: string }
@@ -574,6 +574,7 @@ function SessionFilePreview({
                     response = await sessionReadFile(sessionId, readablePath, controller.signal, stream);
                 }
                 if (cancelled) return;
+                const blendPath = /\.blend$/i.test(readablePath) ? readablePath : undefined;
                 if (response.success && response.streamSize && response.hash) {
                     const { hash, streamSize } = response;
                     const mime = mimeForPath(readablePath);
@@ -581,7 +582,7 @@ function SessionFilePreview({
                         const part = await sessionReadFile(sessionId, readablePath, controller.signal, { offset, hash });
                         return part.success && part.hash === hash ? part.content : undefined;
                     });
-                    if (!cancelled) setState({ kind: 'stream', url, mime });
+                    if (!cancelled) setState({ kind: 'stream', url, mime, blendPath });
                     return;
                 }
                 if (!response.success || response.content === undefined) {
@@ -640,7 +641,7 @@ function SessionFilePreview({
                 if (Platform.OS === 'web' && typeof Blob !== 'undefined' && typeof URL !== 'undefined') {
                     const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
                     objectUrl = URL.createObjectURL(new Blob([arrayBuffer], { type: mime }));
-                    setState({ kind: 'blob', url: objectUrl, mime });
+                    setState({ kind: 'blob', url: objectUrl, mime, blendPath });
                     return;
                 }
 
@@ -661,7 +662,7 @@ function SessionFilePreview({
     // Only transfer focus if the user hasn't moved on during the remote file read.
     const focusModel = React.useRef(true);
     React.useLayoutEffect(() => {
-        if (Platform.OS !== 'web' || state.kind !== 'loading' || !mimeForPath(target.uri).startsWith('model/')) return;
+        if (Platform.OS !== 'web' || state.kind !== 'loading' || (!mimeForPath(target.uri).startsWith('model/') && !/\.blend$/i.test(target.uri))) return;
         const cancel = () => { focusModel.current = false; };
         document.addEventListener('focusin', cancel);
         document.addEventListener('input', cancel);
@@ -680,7 +681,7 @@ function SessionFilePreview({
     }
 
     if (state.kind === 'stream') {
-        return <ArtifactViewer sessionId={sessionId} url={state.url} mime={state.mime} name={target.title} focusModel={focusModel.current} streaming />;
+        return <ArtifactViewer sessionId={sessionId} url={state.url} mime={state.mime} name={target.title} blendPath={state.blendPath} focusModel={focusModel.current} streaming />;
     }
     if (state.kind === 'markdown') {
         return (
@@ -698,7 +699,7 @@ function SessionFilePreview({
     }
     if (state.kind === 'blob' && (/^(audio|video|model)\//.test(state.mime) || state.mime.includes('android.package')
         || state.mime === 'application/octet-stream' || state.mime === 'text/plain')) {
-        return <ArtifactViewer sessionId={sessionId} url={state.url} mime={state.mime} name={target.title} focusModel={focusModel.current} />;
+        return <ArtifactViewer sessionId={sessionId} url={state.url} mime={state.mime} name={target.title} blendPath={state.blendPath} focusModel={focusModel.current} />;
     }
     if (state.kind === 'blob' || state.kind === 'site') {
         if (state.kind === 'blob' && state.mime.startsWith('image/')) {

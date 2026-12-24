@@ -185,7 +185,7 @@ class ApiSocket {
      * so past that the call is not slow — it is gone, and the caller deserves
      * to hear so.
      */
-    private async rpcCall(method: string, params: unknown): Promise<any> {
+    private async rpcCall(method: string, params: unknown, timeout = RPC_ACK_TIMEOUT_MS): Promise<any> {
         // disconnect() nulls the socket, so this is a state a caller can really
         // reach. Read it once and say what happened, rather than letting a
         // property access on null surface as a TypeError.
@@ -194,7 +194,7 @@ class ApiSocket {
             throw new Error('Not connected to the server');
         }
         return await socket
-            .timeout(RPC_ACK_TIMEOUT_MS)
+            .timeout(timeout)
             .emitWithAck('rpc-call', { method, params })
             .catch(() => {
                 throw new Error('The computer did not respond');
@@ -204,7 +204,7 @@ class ApiSocket {
     /**
      * RPC call for sessions - uses session-specific encryption
      */
-    async sessionRPC<R, A>(sessionId: string, method: string, params: A): Promise<R> {
+    async sessionRPC<R, A>(sessionId: string, method: string, params: A, timeout?: number): Promise<R> {
         const sessionEncryption = this.encryption!.getSessionEncryption(sessionId);
         if (!sessionEncryption) {
             throw new Error(`Session encryption not found for ${sessionId}`);
@@ -221,7 +221,7 @@ class ApiSocket {
         );
         const result = await labelRpcStep(
             'sending the request',
-            () => this.rpcCall(`${sessionId}:${method}`, encrypted),
+            () => this.rpcCall(`${sessionId}:${method}`, encrypted, timeout),
         );
         if (result.ok) {
             return await labelRpcStep(

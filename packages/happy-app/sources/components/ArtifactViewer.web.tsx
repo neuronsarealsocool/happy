@@ -3,7 +3,8 @@ import { Ionicons } from '@expo/vector-icons';
 import type { CameraAction } from '@/desktopPreview/model';
 import type { Preset } from '@/desktopPreview/studio';
 import type { ViewerProps } from './ArtifactViewer';
-import { sessionBash } from '@/sync/ops';
+import { loadBlend } from '@/desktopPreview/blend';
+import { sessionReadFile, sessionBash } from '@/sync/ops';
 import { emulatorCommand, gesture } from '@/desktopPreview/emulator';
 
 const fill = { width: '100%', height: '100%', minHeight: 0 } as const;
@@ -76,7 +77,7 @@ const commands: [CameraAction, string, string, React.ComponentProps<typeof Ionic
     ['panDown', 'Pan down', 'Shift+ArrowDown', 'arrow-down'],
 ];
 
-function Model({ url, mime, focusModel = true }: ViewerProps) {
+function Model({ url, mime, blendPath, focusModel = true }: ViewerProps) {
     const canvas = React.useRef<HTMLCanvasElement>(null);
     React.useLayoutEffect(() => {
         if (focusModel) canvas.current?.focus({ preventScroll: true });
@@ -149,12 +150,12 @@ function Model({ url, mime, focusModel = true }: ViewerProps) {
                         setStill(true);
                         e.target.value = '';
                     }} />
-                <button type="button" disabled={!ready} style={{background:'#282c32', color:'white', border:0, borderRadius:6, padding:'8px 12px', cursor:'pointer'}}
+                {!blendPath && <button type="button" disabled={!ready} style={{background:'#282c32', color:'white', border:0, borderRadius:6, padding:'8px 12px', cursor:'pointer'}}
                     onClick={() => {
                         if (!reference) return picker.current?.click();
                         setStill(!still);
                         if (still) requestAnimationFrame(() => canvas.current?.focus());
-                    }}>{still ? 'Interactive 3D' : reference ? 'Original render' : 'Load render'}</button>
+                    }}>{still ? 'Interactive 3D' : reference ? 'Original render' : 'Load render'}</button>}
             </div>
             {still && <img src={reference} alt="Original render" style={{...fill, flex:'1 1 0', objectFit:'contain'}}
                 onError={() => { setStill(false); setReference(undefined); }} />}
@@ -173,6 +174,49 @@ function Model({ url, mime, focusModel = true }: ViewerProps) {
                     </div>)}
             </div>
         </div>;
+}
+
+function BlendPreview({ path, ...props }: ViewerProps & { path: string }) {
+    const [scene, setScene] = React.useState<{ url: string; camera?: string; fallback?: string }>();
+    const [error, setError] = React.useState('');
+    const [interactive, setInteractive] = React.useState(false);
+    const focus = React.useRef(props.focusModel);
+    React.useEffect(() => {
+        const controller = new AbortController();
+        const { signal } = controller;
+        let url: string | undefined;
+        const cancelFocus = () => { focus.current = false; };
+        document.addEventListener('focusin', cancelFocus, { signal });
+        document.addEventListener('input', cancelFocus, { signal });
+        loadBlend(path, file => sessionReadFile(props.sessionId, file, signal), signal)
+            .then(result => {
+                if (!result || signal.aborted) return;
+                url = URL.createObjectURL(result.file);
+                setScene({ url, camera: result.camera, fallback: result.fallback });
+            }).catch(e => { if (!signal.aborted) setError(e.message); });
+        return () => {
+            controller.abort();
+            if (url) URL.revokeObjectURL(url);
+        };
+    }, [path, props.sessionId]);
+
+    if (error) return <span role="alert">{error}</span>;
+    if (!scene) return <span role="status">Preparing Blender preview on your PC…</span>;
+    return <>
+        {scene.fallback && <small>Saved export: {scene.fallback} (may be out of date)</small>}
+        {scene.camera && <div role="group" aria-label="Blender view" style={{display:'flex', gap:4}}>
+            {['Blender Camera', 'Interactive 3D'].map((label, index) => {
+                const active = interactive === (index === 1);
+                return <button key={label} type="button" aria-pressed={active}
+                    style={{background:active ? '#1264bc' : '#282c32', color:'white', border:0, borderRadius:6, padding:'9px 12px', cursor:'pointer'}}
+                    onClick={() => setInteractive(index === 1)}>{label}</button>;
+            })}
+        </div>}
+        {scene.camera && !interactive
+            ? <img src={scene.camera} alt="Blender camera render" style={{...fill, flex:'1 1 0', objectFit:'contain'}}
+                onError={() => setScene({ ...scene, camera: undefined })} />
+            : <Model {...props} url={scene.url} mime="model/gltf-binary" focusModel={interactive || focus.current} />}
+    </>;
 }
 
 // Read a bounded page even for multi-gigabyte text and unrecognized binary files.
@@ -218,7 +262,8 @@ export function ArtifactViewer(props: ViewerProps) {
     const apk = mime.includes('android.package');
     return <div style={{ ...fill, flex: 1, display:'flex', flexDirection:'column', justifyContent:'center', alignItems:'center',
         background:'#151619', color:'#fafafa', font:'15px system-ui', textAlign:'center', gap:12, padding:12, boxSizing:'border-box' }}>
-        {mime === 'application/octet-stream' || mime === 'text/plain' || mime === 'text/markdown' ? <FilePage {...props} />
+        {props.blendPath ? <BlendPreview key={url} {...props} path={props.blendPath} />
+        : mime === 'application/octet-stream' || mime === 'text/plain' || mime === 'text/markdown' ? <FilePage {...props} />
         : mime === 'application/pdf' || mime === 'text/html' ? <iframe src={url} title={name}
             sandbox={mime === 'text/html' ? 'allow-scripts' : undefined} referrerPolicy="no-referrer"
             style={{ ...fill, flex: 1, border: 0, background: 'white' }} />

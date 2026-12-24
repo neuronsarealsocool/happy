@@ -1058,7 +1058,9 @@ export async function sessionReadFile(sessionId: string, path: string, previewSi
             }
             return await readPreviewParts((previewPart, previewHash) =>
                 apiSocket.sessionRPC<SessionReadFileResponse, SessionReadFileRequest>(
-                    sessionId, 'readFile', { path, previewPart, previewHash, stream }
+                    sessionId, 'readFile', { path, previewPart, previewHash, stream },
+                    // The PC allows Blender up to two minutes to create the first part.
+                    previewPart === 0 && /\.blend\.agentic-preview\.glb$/i.test(path) ? 140_000 : undefined
                 ), previewSignal);
         }
         const request: SessionReadFileRequest = { path };

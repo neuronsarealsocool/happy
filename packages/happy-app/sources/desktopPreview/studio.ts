@@ -1,3 +1,4 @@
+import { studioRender } from './blend';
 import * as T from 'three';
 
 export type Preset = 'Studio' | 'Daylight' | 'Dark Studio' | 'Original Scene';
@@ -6,8 +7,7 @@ const vector = (v: unknown): v is number[] => Array.isArray(v) && v.length === 3
 
 export function studioSetup(model: T.Object3D, sphere: T.Sphere, pivot: T.Group) {
     const data = model.userData.agenticStudio;
-    const render: string | undefined = typeof data?.render === 'string' && data.render.length < 17e6 &&
-        /^data:image\/png;base64,iVBORw0KGgo/.test(data.render) ? data.render : undefined;
+    const render = studioRender(data?.render);
     const embedded: T.Light[] = [];
     const cameras: T.PerspectiveCamera[] = [];
     model.traverse(o => {
