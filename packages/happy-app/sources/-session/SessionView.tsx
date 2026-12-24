@@ -52,8 +52,9 @@ import { FileViewPanel } from '@/components/FileViewPanel';
 import { GitFileStatus } from '@/sync/gitStatusFiles';
 import { useOverlayNav } from '@/-session/sessionOverlayNav';
 import { useSessionPreviewStore } from '@/-session/sessionPreviewStore';
+import { useConversationPreview } from './useConversationPreview';
 import { formatPathRelativeToHome, getResumeCommandBlock, getSessionAvatarId, getSessionName, useSessionStatus } from '@/utils/sessionUtils';
-import { discoverSessionPreviewTarget, presentedFiles, type SessionPreviewTarget } from '@/utils/sessionPreviewTargets';
+import { conversationArtifact, discoverSessionPreviewTarget, presentedFiles, type SessionPreviewTarget } from '@/utils/sessionPreviewTargets';
 import { ArtifactActionRow } from '@/components/MessageView';
 import { useSessionQuickActions } from '@/hooks/useSessionQuickActions';
 import { isVersionSupported, MINIMUM_CLI_VERSION } from '@/utils/versionUtils';
@@ -334,7 +335,7 @@ export const SessionView = React.memo((props: { id: string }) => {
         if (!fileDiffsSidebarEnabled && rightPaneMode === 'files') {
             if (previewTarget) {
                 setRightPaneMode(sessionId, 'preview');
-            } else {
+            } else if (!useSessionPreviewStore.getState().sessions[sessionId]?.target) {
                 collapseRightPane(sessionId);
             }
         }
@@ -953,11 +954,9 @@ export function SessionViewLoaded({
     const realtimeStatus = useRealtimeStatus();
     const { messages, isLoaded } = useSessionMessages(sessionId);
     const previewFocused = useIsFocused();
-    const previewSince = React.useMemo(() => Date.now(), [sessionId]);
     const filesPresented = React.useMemo(() => Platform.OS === 'web'
         ? presentedFiles(messages, session.metadata?.path) : [], [messages, session.metadata?.path]);
     const sessionProfilePicture = useSessionProfilePicture(sessionId);
-    const registerDetectedPreview = useSessionPreviewStore((state) => state.registerDetectedPreview);
     const togglePreviewTarget = useSessionPreviewStore((state) => state.togglePreviewTarget);
     const acknowledgedCliVersions = useLocalSetting('acknowledgedCliVersions');
     const zenMode = useLocalSetting('zenMode');
@@ -1293,11 +1292,7 @@ export function SessionViewLoaded({
         return () => clearTimeout(handle);
     }, [sessionId]);
 
-    React.useEffect(() => {
-        if (!isLoaded || !previewFocused) return;
-        const target = discoverSessionPreviewTarget(messages, { projectPath: session.metadata?.path });
-        registerDetectedPreview(sessionId, target, !!target && target.id === filesPresented[0]?.id && target.createdAt >= previewSince);
-    }, [messages, registerDetectedPreview, session.metadata?.path, sessionId, filesPresented, isLoaded, previewFocused, previewSince]);
+    useConversationPreview(sessionId, previewFocused, isLoaded, messages, session.metadata?.path, filesPresented[0]);
 
     React.useEffect(() => {
         if (!isLoaded) {
@@ -1335,7 +1330,8 @@ export function SessionViewLoaded({
             composerHandleRef.current?.focus();
         });
         const unregisterPreview = registerShortcutHandler('pane.openPreview', () => {
-            const latestPreviewTarget = discoverSessionPreviewTarget(messages, { projectPath: session.metadata?.path });
+            const latestPreviewTarget = (Platform.OS === 'web' ? conversationArtifact(messages, session.metadata?.path, filesPresented[0]) : null)
+                ?? discoverSessionPreviewTarget(messages, { projectPath: session.metadata?.path });
             togglePreviewTarget(sessionId, latestPreviewTarget);
         });
         const unregisterAttach = registerShortcutHandler('composer.attach', () => {
@@ -1361,7 +1357,7 @@ export function SessionViewLoaded({
             unregisterStop();
             unregisterCopyLatest();
         };
-    }, [handleAbort, isDisconnected, messages, pickFiles, registerShortcutHandler, session.metadata?.path, sessionId, sessionStatus.state, togglePreviewTarget]);
+    }, [filesPresented, handleAbort, isDisconnected, messages, pickFiles, registerShortcutHandler, session.metadata?.path, sessionId, sessionStatus.state, togglePreviewTarget]);
 
     React.useEffect(() => {
         if (!canResume || resumingSession || attemptedAutoResumeRef.current === sessionId) {

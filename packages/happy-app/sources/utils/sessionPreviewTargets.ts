@@ -54,6 +54,19 @@ export function presentedFiles(messages: Message[], projectPath?: string | null)
     return latest;
 }
 
+// Prefer the agent's chosen primary file over the accompanying summary.
+// A subsequent turn can deliver a newer artifact without using present_files.
+export function conversationArtifact(messages: Message[], projectPath?: string | null, primary = presentedFiles(messages, projectPath)[0]) {
+    let after = 0;
+    if (primary) {
+        const next = messages.filter(m => m.kind === 'user-text' && m.createdAt > primary.createdAt);
+        if (!next.length) return primary;
+        after = Math.min(...next.map(m => m.createdAt));
+    }
+    const replies = messages.filter(m => m.kind === 'agent-text' && !m.isThinking && m.createdAt >= after);
+    return discoverSessionPreviewTarget(replies, { projectPath }) ?? primary ?? null;
+}
+
 export function discoverSessionPreviewTarget(messages: Message[], options?: { projectPath?: string | null }): SessionPreviewTarget | null {
     let latest: SessionPreviewTarget | null = null;
 

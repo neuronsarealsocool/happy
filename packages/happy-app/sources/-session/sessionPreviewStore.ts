@@ -15,7 +15,7 @@ type SessionPreviewState = {
 
 type SessionPreviewStore = {
     sessions: Record<string, SessionPreviewState>;
-    registerDetectedPreview: (sessionId: string, target: SessionPreviewTarget | null, autoOpen?: boolean) => void;
+    registerDetectedPreview: (sessionId: string, target: SessionPreviewTarget | null, autoOpen?: boolean | 'enter') => void;
     registerExplicitPreview: (sessionId: string, input: {
         uri: string;
         title?: string | null;
@@ -86,10 +86,11 @@ export const useSessionPreviewStore = create<SessionPreviewStore>((set) => ({
         if (!target) return;
         set((state) => {
             const current = getSessionState(state, sessionId);
-            if (current.target?.id === target.id) return state;
-            if (current.isOpen && current.target?.source === 'explicit'
+            const entering = autoOpen === 'enter';
+            if (!entering && current.target?.id === target.id) return state;
+            if (!entering && current.isOpen && current.target?.source === 'explicit'
                 && (Platform.OS === 'android' || target.createdAt <= current.target.createdAt)) return state;
-            const refreshing = (autoOpen && current.suppressedTargetId !== target.id)
+            const refreshing = entering || (autoOpen && current.suppressedTargetId !== target.id)
                 || (current.isOpen && current.mode === 'preview' && current.target?.uri === target.uri);
             const sessions = {
                 ...state.sessions,
