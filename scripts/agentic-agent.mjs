@@ -60,6 +60,15 @@ const edits = {
 registerHooks({
     load(url, context, nextLoad) {
         const file = url.split('/').at(-1);
+        if (process.platform === 'win32' && url.endsWith('/happy-agent-compute/dist/sandbox/impl/createToolEnvironment.js')) {
+            const bytes = readFileSync(new URL(url));
+            if (createHash('sha256').update(bytes).digest('hex') !== '6a55cbbf8d8a31523857e204b71a743cfac34c9cfa5426ea8642f6ce2436b8d6')
+                throw Error('Unsupported Happy command environment.');
+            const helper = JSON.stringify(new URL('./agentic-blend.mjs', import.meta.url).href);
+            const line = 'const filtered = createShellEnvironment(environment, options.hostPolicy);';
+            const source = bytes.toString().replace(line, line + '\n    (await import(' + helper + ')).sceneEnvironment(filtered, options.cwd);');
+            return { format: 'module', source, shortCircuit: true };
+        }
         if (url.endsWith('/happy-agent-modules/dist/files/ProjectFilesModule.js')) {
             const bytes = readFileSync(new URL(url));
             if (createHash('sha256').update(bytes).digest('hex') !== 'ebb27e048a54e9050cb27c9bcf68b4ef807a2c67836f076f4ed4a011c4ad0a98') {
@@ -72,7 +81,7 @@ registerHooks({
                         if (!this.#runners.native(root.runnerId)) return { success: false, error: 'The runner is not local.' };
                         if (desktopAction === 'blendPreview') {
                             const { blendPreview } = await import(${JSON.stringify(new URL('./agentic-blend.mjs', import.meta.url).href)});
-                            return blendPreview(path);
+                            return blendPreview(path, root.root);
                         }
                         return (${desktopFileAction.toString()})(path, desktopAction);
                     }

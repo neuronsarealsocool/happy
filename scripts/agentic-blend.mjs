@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -10,13 +10,32 @@ const trusted = join(homedir(), '.happy', 'trusted-scenes');
 const script = fileURLToPath(new URL('./agentic-blend.py', import.meta.url));
 const exe = process.env.AGENTIC_BLENDER || 'C:/Program Files/Blender Foundation/Blender 5.3/blender.exe';
 let active;
+const receipts = join(trusted, 'agent-saves');
+
+export function sceneEnvironment(env, cwd) {
+    if (!cwd || !isAbsolute(cwd)) return;
+    const startup = fileURLToPath(new URL('./agentic-blender/', import.meta.url));
+    env.BLENDER_SYSTEM_SCRIPTS = [env.BLENDER_SYSTEM_SCRIPTS, startup].filter(Boolean).join(delimiter);
+    env.AGENTIC_BLEND_ROOT = cwd;
+    env.AGENTIC_BLEND_RECEIPTS = receipts;
+}
 
 async function identity(path) {
     const source = await realpath(path);
     if (!/\.blend$/i.test(source) || (await stat(source)).size > 256 * 1024 ** 2)
         throw Error('Expected a Blender scene up to 256 MiB.');
-    const hash = createHash('sha256').update(source).update(await readFile(source)).digest('hex');
-    return { source, hash };
+    const bytes = await readFile(source);
+    const hash = createHash('sha256').update(source).update(bytes).digest('hex');
+    return { source, hash, digest: createHash('sha256').update(bytes).digest('hex') };
+}
+
+export async function agentSaved({ source, digest }, project) {
+    if (!project) return false;
+    const root = await realpath(project);
+    const child = relative(root, source);
+    if (!child || isAbsolute(child) || child.startsWith('..') || (await stat(source)).nlink !== 1) return false;
+    const name = createHash('sha256').update([root.toLowerCase(), source.toLowerCase(), digest].join('\n')).digest('hex');
+    return stat(join(receipts, name)).then(s => s.isFile(), () => false);
 }
 
 if (import.meta.main && process.argv[2] === 'trust') {
@@ -27,9 +46,11 @@ if (import.meta.main && process.argv[2] === 'trust') {
 }
 
 // Called only after the native project reader has resolved a regular file within the session.
-export async function blendPreview(path) {
-    const { source, hash } = await identity(path);
-    if (await readFile(join(trusted, hash), 'utf8').catch(() => '') !== source)
+export async function blendPreview(path, project) {
+    const revision = await identity(path);
+    const { source, hash } = revision;
+    if (await readFile(join(trusted, hash), 'utf8').catch(() => '') !== source &&
+        !await agentSaved(revision, project))
         throw Error('Approve this scene revision on your PC first.');
     if (active?.hash === hash) return active.job;
     if (active && !active.done) throw Error('Blender is busy.');

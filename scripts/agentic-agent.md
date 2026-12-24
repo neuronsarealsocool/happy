@@ -10,9 +10,21 @@ Existing third-party models can still be viewed without Blender.
 
 For Android Blender previews, keep `agentic-blend.mjs`, `agentic-blend.py`
 and the repository's blender-studio skill with the launcher. Install
-Blender 5.3 or set AGENTIC_BLENDER to its executable. Approve a trusted
-local file revision with `node scripts/agentic-blend.mjs trust "path/to/file.blend"`.
-Repeat after editing; remove its approval under ~/.happy/trusted-scenes to revoke.
+Blender 5.3 or set AGENTIC_BLENDER to its executable. Keep the
+`scripts/agentic-blender/startup` folder with the launcher and restart it when idle.
+On Windows, background Blender saves from local Happy Agent shell commands
+record project, path and content-specific approvals under
+`~/.happy/trusted-scenes/agent-saves`. The project reader checks the active
+project and revision before rendering. A new save over a previously approved
+agent revision can refresh consent. Removing the corresponding receipt revokes
+that automatic approval. These are local records, not protection against
+malicious code running as your own user. Linked dependencies are not fingerprinted.
+Don't run untrusted modelling scripts or open projects from untrusted sources.
+
+For imported scenes, desktop or MCP saves outside that workflow, and agents
+without write access to the receipts directory, manually approve a trusted
+revision with `node scripts/agentic-blend.mjs trust "path/to/file.blend"`.
+Repeat after external editing; remove its manual approval under ~/.happy/trusted-scenes to revoke.
 Only approve your own trusted scenes and their dependencies. Background
 rendering disables Python auto-execution but Blender is not a sandbox.
 The active camera and current frame are rendered at preview quality.
