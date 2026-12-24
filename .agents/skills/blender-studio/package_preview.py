@@ -16,8 +16,8 @@ def vector(v):
 def package(source, render, destination):
     scene = bpy.context.scene
     camera = scene.camera
-    if not camera or camera.data.type != 'PERSP':
-        raise ValueError("Set the active perspective camera to the render view")
+    if not camera:
+        raise ValueError("Set the active camera to the render view")
     if source.resolve() == destination.resolve():
         raise ValueError("Choose a separate output file")
     image = render.read_bytes()
@@ -38,6 +38,9 @@ def package(source, render, destination):
                    aspect=width / height, tanHalfFov=abs(frame[0].y / frame[0].z),
                    lights=lights[:12], world=list(scene.world.color) if scene.world else None,
                    render="data:image/png;base64," + base64.b64encode(image).decode("ascii"))
+    if camera.data.type != 'PERSP':
+        # Keep the still but let the orbit viewer fit its own perspective camera.
+        preview = {"render": preview["render"]}
     with source.open("rb") as f:
         magic, version, size, length, kind = struct.unpack("<4sIII4s", f.read(20))
         if (magic, version, kind) != (b'glTF', 2, b'JSON') or size != source.stat().st_size:

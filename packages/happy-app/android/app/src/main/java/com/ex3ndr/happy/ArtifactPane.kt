@@ -48,7 +48,7 @@ class ArtifactPane(context: Context, private val session: String, target: String
     private var sourceMime = ""
     private var displayFile = file
     private val blend = !remote && uri.toString().endsWith(".blend", ignoreCase = true)
-    private val exports = ArrayDeque(listOf("-Preview.glb", ".glb"))
+    private val exports = ArrayDeque(listOf(".agentic-preview.glb", "-Preview.glb", ".glb"))
     private var exportName = ""
     private var shared = false
     private var expected = 0L
@@ -140,10 +140,12 @@ class ArtifactPane(context: Context, private val session: String, target: String
                 ".glb beside the Blender file, then reopen it."
             return
         }
-        val path = stem + exports.removeFirst()
-        exportName = path.substringAfterLast('/').substringAfterLast('\\')
+        val suffix = exports.removeFirst()
+        val generated = suffix == ".agentic-preview.glb"
+        val path = (if (generated) uri.toString() else stem) + suffix
+        exportName = if (generated) "Blender scene" else path.substringAfterLast('/').substringAfterLast('\\')
         displayFile = File(directory, "scene.glb")
-        status.text = "Looking for $exportName…"
+        status.text = if (generated) "Rendering with Blender on your PC…" else "Looking for $exportName…"
         requestFile(path)
     }
 
@@ -267,7 +269,7 @@ class ArtifactPane(context: Context, private val session: String, target: String
                 if (online) return null
                 return when (r.url.toString()) {
                     "$origin/view" -> WebResourceResponse("text/html", "utf-8",
-                        """<meta name="viewport" content="width=device-width,initial-scale=1"><body data-type="$mime"><script src="/viewer.js"></script>""".byteInputStream())
+                        """<meta name="viewport" content="width=device-width,initial-scale=1"><body data-type="$mime" data-blend="$blend"><script src="/viewer.js"></script>""".byteInputStream())
                     "$origin/viewer.js" -> WebResourceResponse("application/javascript", "utf-8", context.assets.open("viewer.js"))
                     "$origin/file" -> runCatching { resource(r) }.getOrElse { WebResourceResponse("text/plain", null, null) }
                     else -> WebResourceResponse("text/plain", null, null)

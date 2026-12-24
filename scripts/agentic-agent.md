@@ -8,6 +8,19 @@ policy, not an OS restriction. The skill checks the exporter and reimports
 the GLB; inspect the actual script and execution log to verify authorship.
 Existing third-party models can still be viewed without Blender.
 
+For Android Blender previews, keep `agentic-blend.mjs`, `agentic-blend.py`
+and the repository's blender-studio skill with the launcher. Install
+Blender 5.3 or set AGENTIC_BLENDER to its executable. Approve a trusted
+local file revision with `node scripts/agentic-blend.mjs trust "path/to/file.blend"`.
+Repeat after editing; remove its approval under ~/.happy/trusted-scenes to revoke.
+Only approve your own trusted scenes and their dependencies. Background
+rendering disables Python auto-execution but Blender is not a sandbox.
+The active camera and current frame are rendered at preview quality.
+Interactive mode uses Blender's mesh export, not a Blender editor.
+Source limit 256 MiB for rendering, generated GLB limit 50 MiB. Without
+approval or if rendering fails, Android tries sibling -Preview.glb and
+.glb files and identifies the export in the preview header.
+
 Keep agentic-file-parts.mjs and agentic-file-actions.mjs beside agentic-agent.mjs.
 The desktopFile RPC reveals local project files in Windows Explorer or opens
 supported documents in the PC's default app. Restart the idle agent after updating.

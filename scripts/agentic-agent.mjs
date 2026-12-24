@@ -43,6 +43,12 @@ const edits = {
             }
             if (request.previewPart !== undefined) {
                 const root = await this.#readRoot(ctx, agentId);
+                const suffix = ".agentic-preview.glb";
+                if (request.path.toLowerCase().endsWith(".blend" + suffix)) {
+                    const path = request.path.slice(0, -suffix.length);
+                    return readPreview(agentId, request, () =>
+                        this.#files.read(root, { path }, undefined, undefined, "blendPreview"));
+                }
                 if (request.stream && request.previewPart === 0) {
                     const range = await this.#files.read(root, { path: request.path }, undefined, request.stream);
                     if (range) return range;
@@ -64,6 +70,10 @@ registerHooks({
                 .replace('this.#assertSize(information.size, maximumBytes);', `
                     if (desktopAction) {
                         if (!this.#runners.native(root.runnerId)) return { success: false, error: 'The runner is not local.' };
+                        if (desktopAction === 'blendPreview') {
+                            const { blendPreview } = await import(${JSON.stringify(new URL('./agentic-blend.mjs', import.meta.url).href)});
+                            return blendPreview(path);
+                        }
                         return (${desktopFileAction.toString()})(path, desktopAction);
                     }
                     if (stream) {

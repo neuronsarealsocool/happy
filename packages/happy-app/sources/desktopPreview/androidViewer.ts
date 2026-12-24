@@ -37,11 +37,15 @@ async function view() {
             still.src = scene.render;
             still.hidden = true;
             canvas.after(still);
-            const toggle = button(nav, 'Render', () => {
+            const blend = body.dataset.blend === 'true';
+            const toggle = button(nav, blend ? 'Camera' : 'Render', () => {
                 still.hidden = !still.hidden;
                 canvas.hidden = !still.hidden;
-                toggle.textContent = still.hidden ? 'Render' : '3D';
+                toggle.textContent = still.hidden ? (blend ? 'Camera' : 'Render') : '3D';
+                for (const control of nav.children) if (control !== toggle) (control as HTMLElement).hidden = !still.hidden;
             });
+            nav.prepend(toggle);
+            if (blend) requestAnimationFrame(() => toggle.click());
         }
         for (const [key, label] of Object.entries({reset:'Reset', in:'+', out:'−', left:'←', right:'→', up:'↑', down:'↓'})) {
             button(nav, label, () => scene.move(key as CameraAction));
