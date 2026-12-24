@@ -1,0 +1,244 @@
+package com.ex3ndr.happy
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.text.TextUtils
+import android.util.Base64
+import android.view.Gravity
+import android.webkit.*
+import android.widget.*
+import androidx.core.content.FileProvider
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+// A single native viewer shared by the activity dialog and the floating conversation.
+class ArtifactPane(context: Context, private val session: String, target: String,
+                   close: () -> Unit) : LinearLayout(context) {
+    companion object {
+        val pending = ConcurrentHashMap<String, ArtifactPane>()
+        private const val LIMIT = 5L * 1024 * 1024 * 1024
+    }
+
+    private val spec = JSONObject(target)
+    private val token = UUID.randomUUID().toString()
+    private val origin = "https://$token.invalid"
+    private val remote = spec.optString("kind") == "url"
+    private val uri = Uri.parse(spec.getString("uri"))
+    private val title = spec.optString("title").ifBlank { "Preview" }
+    private val directory = File(context.cacheDir, "previews/$token")
+    private val file = File(directory, title.replace(Regex("[^A-Za-z0-9._ -]"), "_").takeLast(160).trim('.').ifBlank { "file" })
+    private val body = FrameLayout(context)
+    private val status = TextView(context).apply {
+        gravity = Gravity.CENTER
+        setTextColor(Color.DKGRAY)
+        text = "Loading preview…"
+    }
+    private var web: WebView? = null
+    private var pdf: PdfRenderer? = null
+    private var mime = ""
+    private var shared = false
+    private var expected = 0L
+    private val bar = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+    private fun action(label: String, click: () -> Unit) = TextView(context).apply {
+        text = label
+        textSize = 15f
+        gravity = Gravity.CENTER
+        setPadding(dp(8), 0, dp(8), 0)
+        minimumWidth = dp(44)
+        setTextColor(Color.rgb(0, 112, 235))
+        isFocusable = true
+        setOnClickListener { click() }
+    }
+
+    init {
+        orientation = VERTICAL
+        setBackgroundColor(Color.WHITE)
+        isClickable = true
+        addView(bar, -1, dp(46))
+        bar.addView(action("Close", close), -2, -1)
+        if (context is android.app.Activity && ChatHeadOverlayService.canDrawOverlays(context)) {
+            bar.addView(action("Float") {
+                context.startService(Intent(context, ChatHeadOverlayService::class.java)
+                    .setAction("float-preview").putExtra("conversation", session))
+                close()
+            }, -2, -1)
+        }
+        bar.addView(TextView(context).apply {
+            text = title
+            textSize = 16f
+            setTextColor(Color.BLACK)
+            gravity = Gravity.CENTER
+            setSingleLine()
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            setOnClickListener { Toast.makeText(context, uri.toString(), Toast.LENGTH_LONG).show() }
+        }, LayoutParams(0, -1, 1f))
+        addView(body, LayoutParams(-1, 0, 1f))
+        body.addView(status, -1, -1)
+        if (remote && uri.scheme in listOf("https", "http") && uri.host != null) {
+            bar.addView(action("Open") { launch(Intent(Intent.ACTION_VIEW, uri)) }, -2, -1)
+            browser(true).loadUrl(uri.toString())
+        } else if (!remote && (uri.scheme?.length ?: 0) <= 1) {
+            pending[token] = this
+            runCatching {
+                context.startService(Intent(context, ChatHeadReplyService::class.java).apply {
+                    putExtra("sessionId", session)
+                    putExtra("preview", spec.put("token", token).toString())
+                })
+            }.onFailure {
+                pending.remove(token)
+                status.text = "Open Agentic Messenger to reconnect."
+            }
+        } else status.text = "Unsupported address."
+    }
+
+    private fun launch(intent: Intent) {
+        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { Toast.makeText(context, "No compatible app found.", Toast.LENGTH_SHORT).show() }
+    }
+
+    @Synchronized fun append(data: String, total: Long): Int {
+        if (pending[token] !== this) return 0
+        if (expected == 0L) {
+            require(total in 1..LIMIT) { "File exceeds 5 GiB." }
+            directory.mkdirs()
+            require(directory.usableSpace > total + 32L * 1024 * 1024) { "Not enough free space on phone." }
+            expected = total
+        }
+        val bytes = Base64.decode(data, Base64.DEFAULT)
+        require(bytes.isNotEmpty() && total == expected && file.length() + bytes.size <= total)
+        file.appendBytes(bytes)
+        val percent = file.length() * 100 / total
+        post { if (pending.containsKey(token)) status.text = "Loading preview · $percent%" }
+        return bytes.size
+    }
+
+    fun finish(type: String, error: String) {
+        if (error.isNotEmpty() || expected == 0L || file.length() != expected) {
+            status.text = error.ifEmpty { "Empty or incomplete file." }
+            return
+        }
+        mime = type
+        bar.addView(action("Open") { send(false) }, -2, -1)
+        bar.addView(action("Share") { send(true) }, -2, -1)
+        runCatching {
+            when {
+                mime == "application/pdf" -> pages()
+                mime.startsWith("model/") && expected > 128L * 1024 * 1024 ->
+                    status.text = "Large 3D file. Use Open or Share to view it externally."
+                mime == "text/html" -> browser(false).loadUrl("$origin/file")
+                else -> browser(false).loadUrl("$origin/view")
+            }
+        }.onFailure { status.text = "Preview unavailable. Use Open or Share." }
+    }
+
+    private fun send(share: Boolean) {
+        val content = FileProvider.getUriForFile(context, context.packageName + ".FileSystemFileProvider", file)
+        val intent = if (share) Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, content)
+            else Intent(Intent.ACTION_VIEW).setDataAndType(content, mime)
+        shared = true
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        launch(if (share) Intent.createChooser(intent, title) else intent)
+    }
+
+    private fun pages() {
+        val doc = PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY))
+        pdf = doc
+        val column = LinearLayout(context).apply { orientation = VERTICAL }
+        val image = ImageView(context)
+        column.addView(image, LayoutParams(-1, 0, 1f))
+        val nav = LinearLayout(context).apply { gravity = Gravity.CENTER }
+        val count = TextView(context).apply { setTextColor(Color.BLACK) }
+        var page = 0
+        fun draw(index: Int) {
+            if (index !in 0 until doc.pageCount) return
+            runCatching {
+                doc.openPage(index).use {
+                    val scale = 1600f / maxOf(it.width, it.height, 1)
+                    val bitmap = Bitmap.createBitmap((it.width * scale).toInt(), (it.height * scale).toInt(), Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(Color.WHITE)
+                    it.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    image.setImageBitmap(bitmap)
+                    page = index
+                    count.text = "${page + 1} / ${doc.pageCount}"
+                }
+            }.onFailure { count.text = "Page unavailable" }
+        }
+        nav.addView(action("Previous") { draw(page - 1) }, -2, -1)
+        nav.addView(count)
+        nav.addView(action("Next") { draw(page + 1) }, -2, -1)
+        column.addView(nav, -1, dp(44))
+        draw(0)
+        status.visibility = GONE
+        body.addView(column, -1, -1)
+    }
+
+    private fun browser(online: Boolean): WebView {
+        val view = WebView(context)
+        web = view
+        view.settings.apply {
+            javaScriptEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
+            cacheMode = WebSettings.LOAD_NO_CACHE
+        }
+        // No JavascriptInterface. Local files are confined to a fresh, offline origin.
+        view.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean =
+                !online || r.url.scheme !in listOf("http", "https")
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+                if (online) return null
+                return when (r.url.toString()) {
+                    "$origin/view" -> WebResourceResponse("text/html", "utf-8",
+                        """<meta name="viewport" content="width=device-width,initial-scale=1"><body data-type="$mime"><script src="/viewer.js"></script>""".byteInputStream())
+                    "$origin/viewer.js" -> WebResourceResponse("application/javascript", "utf-8", context.assets.open("viewer.js"))
+                    "$origin/file" -> runCatching { resource(r) }.getOrElse { WebResourceResponse("text/plain", null, null) }
+                    else -> WebResourceResponse("text/plain", null, null)
+                }
+            }
+        }
+        body.addView(view, -1, -1)
+        return view
+    }
+
+    private fun resource(request: WebResourceRequest): WebResourceResponse {
+        val range = request.requestHeaders.entries.firstOrNull { it.key.equals("Range", true) }?.value
+        val match = range?.let { Regex("bytes=(\\d+)-(\\d*)").matchEntire(it) }
+        val start = match?.groupValues?.get(1)?.toLong() ?: 0L
+        val end = minOf(expected - 1, match?.groupValues?.get(2)?.toLongOrNull() ?: Long.MAX_VALUE)
+        require(start in 0..end)
+        val input = file.inputStream()
+        input.channel.position(start)
+        val stream = object : java.io.FilterInputStream(input) {
+            var left = end - start + 1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (left <= 0) return -1
+                return super.read(b, off, minOf(left, len.toLong()).toInt()).also { if (it > 0) left -= it }
+            }
+            override fun read(): Int = if (left-- > 0) super.read() else -1
+        }
+        val headers = mutableMapOf("Content-Length" to (end - start + 1).toString(),
+            "Accept-Ranges" to "bytes", "Cache-Control" to "no-store")
+        if (match != null) headers["Content-Range"] = "bytes $start-$end/$expected"
+        return WebResourceResponse(mime, if (mime.startsWith("text/")) "utf-8" else null,
+            if (match != null) 206 else 200, if (match != null) "Partial Content" else "OK", headers, stream)
+    }
+
+    @Synchronized fun dispose() {
+        pending.remove(token)
+        web?.let { body.removeView(it); it.destroy() }
+        pdf?.close()
+        if (!shared) file.delete()
+        directory.delete()
+    }
+}

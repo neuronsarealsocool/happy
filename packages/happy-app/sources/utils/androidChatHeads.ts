@@ -1,3 +1,4 @@
+import { conversationArtifact, presentedFiles, discoverPreviewTargetsInText } from './sessionPreviewTargets';
 import { NativeEventEmitter, NativeModules, Platform } from 'react-native';
 import type { Message } from '@/sync/typesMessage';
 import type { Session } from '@/sync/storageTypes';
@@ -95,16 +96,24 @@ export function cacheAndroidChatHeadSession(
         return;
     }
 
+    const latest = conversationArtifact(messages);
     const chatMessages = [...messages]
         .sort((a, b) => a.createdAt - b.createdAt)
-        .flatMap((message) => {
+        .flatMap<{ text: string; outgoing: boolean; attachment?: boolean; preview?: string; latest?: boolean }>((message) => {
+            const files = presentedFiles([message]);
+            if (files.length) return files.map(file => ({
+                text: file.title, outgoing: false, preview: JSON.stringify(file), latest: file.id === latest?.id,
+            }));
             if (message.kind === 'user-text') {
                 const text = (message.displayText ?? message.text).trim();
                 return text ? [{ text, outgoing: true }] : [];
             }
             if (message.kind === 'agent-text' && !message.isThinking) {
                 const text = message.text.trim();
-                return text ? [{ text, outgoing: false }] : [];
+                return text ? [{ text, outgoing: false }, ...discoverPreviewTargetsInText(text).map(file => ({
+                    text: file.title, outgoing: false, preview: JSON.stringify(file),
+                    latest: latest?.uri === file.uri && latest.createdAt === message.createdAt,
+                }))] : [];
             }
             if (message.kind === 'tool-call' && message.tool.name === 'file') {
                 const name = typeof message.tool.input?.name === 'string'

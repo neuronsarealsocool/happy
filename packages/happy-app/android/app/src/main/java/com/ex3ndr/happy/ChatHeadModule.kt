@@ -15,6 +15,49 @@ import com.facebook.react.bridge.ReactMethod
 class ChatHeadModule(private val reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
     override fun getName(): String = "HappyChatHeads"
 
+    private var dialog: android.app.Dialog? = null
+
+    @ReactMethod
+    fun openPreview(sessionId: String, target: String, promise: Promise) {
+        reactContext.runOnUiQueueThread {
+            dialog?.dismiss()
+            val activity = reactContext.currentActivity
+            if (activity == null || activity.isFinishing) {
+                promise.resolve(null)
+                return@runOnUiQueueThread
+            }
+            val window = android.app.Dialog(activity, android.R.style.Theme_Material_Light_NoActionBar)
+            val pane = ArtifactPane(activity, sessionId, target) { window.dismiss() }
+            dialog = window
+            window.setContentView(pane)
+            window.setOnDismissListener {
+                pane.dispose()
+                if (dialog === window) dialog = null
+                promise.resolve(null)
+            }
+            window.show()
+        }
+    }
+
+    @ReactMethod
+    fun closePreview() {
+        reactContext.runOnUiQueueThread { dialog?.dismiss() }
+    }
+
+    @ReactMethod
+    fun previewPart(token: String, data: String, total: Double, promise: Promise) {
+        try {
+            promise.resolve(ArtifactPane.pending[token]?.append(data, total.toLong()) ?: 0)
+        } catch (e: Exception) {
+            promise.reject("transfer", e)
+        }
+    }
+
+    @ReactMethod
+    fun finishPreview(token: String, mime: String, error: String) {
+        reactContext.runOnUiQueueThread { ArtifactPane.pending.remove(token)?.finish(mime, error) }
+    }
+
     @ReactMethod
     fun canDrawOverlays(promise: Promise) {
         promise.resolve(ChatHeadOverlayService.canDrawOverlays(reactContext))

@@ -11,14 +11,16 @@ class ChatHeadReplyService : HeadlessJsTaskService() {
         val sessionId = intent?.getStringExtra(EXTRA_SESSION_ID)?.trim().orEmpty()
         if (sessionId.isBlank()) return null
 
+        val preview = intent?.getStringExtra("preview")
         val data = Arguments.createMap().apply {
             putString("sessionId", sessionId)
+            putString("preview", preview)
             putBoolean("refresh", intent?.getBooleanExtra(EXTRA_REFRESH, false) == true)
         }
         return HeadlessJsTaskConfig(
             TASK_KEY,
             data,
-            120_000,
+            if (preview == null) 120_000 else 0,
             true
         )
     }

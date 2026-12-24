@@ -954,7 +954,7 @@ export function SessionViewLoaded({
     const realtimeStatus = useRealtimeStatus();
     const { messages, isLoaded } = useSessionMessages(sessionId);
     const previewFocused = useIsFocused();
-    const filesPresented = React.useMemo(() => Platform.OS === 'web'
+    const filesPresented = React.useMemo(() => Platform.OS === 'web' || Platform.OS === 'android'
         ? presentedFiles(messages, session.metadata?.path) : [], [messages, session.metadata?.path]);
     const sessionProfilePicture = useSessionProfilePicture(sessionId);
     const togglePreviewTarget = useSessionPreviewStore((state) => state.togglePreviewTarget);

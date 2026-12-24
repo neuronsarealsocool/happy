@@ -3,6 +3,15 @@ apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
 def appRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
+def viewerDir = layout.buildDirectory.dir("generated/agenticViewer")
+android.sourceSets.main.assets.srcDir(viewerDir)
+tasks.register("bundleAgenticViewer", Exec) {
+    workingDir appRoot
+    inputs.dir("../../sources/desktopPreview")
+    outputs.dir(viewerDir)
+    commandLine "node", "-e", "require('esbuild').buildSync({entryPoints:['sources/desktopPreview/androidViewer.ts'],bundle:true,minify:true,target:'chrome108',outfile:process.argv[1]})", new File(viewerDir.get().asFile, "viewer.js")
+}
+preBuild.dependsOn("bundleAgenticViewer")
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getParentFile().getParentFile().getAbsolutePath()
 def useLocalEmbeddedBundle = System.getenv("HAPPY_LOCAL_EMBEDDED_BUNDLE") == "1" || System.getenv("HAPPY_ENABLE_UPDATES") != "1"
 def expoUpdatesEnabled = System.getenv("HAPPY_ENABLE_UPDATES") == "1" ? "true" : "false"
@@ -100,8 +109,8 @@ android {
         applicationId 'com.ex3ndr.happy'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 20261216
-        versionName "2.0.4"
+        versionCode 20261224
+        versionName "2.0.5"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
         manifestPlaceholders = [

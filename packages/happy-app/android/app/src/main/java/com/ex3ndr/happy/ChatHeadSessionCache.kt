@@ -7,7 +7,9 @@ import org.json.JSONObject
 data class ChatHeadMessage(
     val text: String,
     val outgoing: Boolean,
-    val attachment: Boolean = false
+    val attachment: Boolean = false,
+    val preview: String = "",
+    val latest: Boolean = false
 )
 
 data class ChatHeadSessionSnapshot(
@@ -61,6 +63,8 @@ object ChatHeadSessionCache {
                         put("text", message.text)
                         put("outgoing", message.outgoing)
                         put("attachment", message.attachment)
+                        put("preview", message.preview)
+                        put("latest", message.latest)
                     })
                 }
             })
@@ -213,6 +217,8 @@ object ChatHeadSessionCache {
                     put("text", message.text)
                     put("outgoing", message.outgoing)
                     put("attachment", message.attachment)
+                    put("preview", message.preview)
+                    put("latest", message.latest)
                 })
             }
         }
@@ -232,6 +238,8 @@ object ChatHeadSessionCache {
                     put("text", message.text)
                     put("outgoing", message.outgoing)
                     put("attachment", message.attachment)
+                    put("preview", message.preview)
+                    put("latest", message.latest)
                 })
             }
         }
@@ -259,7 +267,9 @@ object ChatHeadSessionCache {
                 ChatHeadMessage(
                     text = text.take(1200),
                     outgoing = item.optBoolean("outgoing", false),
-                    attachment = item.optBoolean("attachment", false)
+                    attachment = item.optBoolean("attachment", false),
+                    preview = item.optString("preview"),
+                    latest = item.optBoolean("latest")
                 )
             )
         }

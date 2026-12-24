@@ -14,7 +14,7 @@ export function useConversationPreview(sessionId: string, focused: boolean, load
             return;
         }
         if (!loaded) return;
-        if (Platform.OS !== 'web') {
+        if (Platform.OS !== 'web' && Platform.OS !== 'android') {
             registerDetectedPreview(sessionId, discoverSessionPreviewTarget(messages, { projectPath: path }));
             return;
         }

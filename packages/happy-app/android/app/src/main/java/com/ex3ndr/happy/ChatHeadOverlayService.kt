@@ -55,6 +55,35 @@ class ChatHeadOverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private var overlayView: View? = null
     private var params: WindowManager.LayoutParams? = null
+    private var preview: ArtifactPane? = null
+    private var previewFrame: FrameLayout? = null
+    private var autoPreview = false
+
+    private fun closeArtifact() {
+        autoPreview = false
+        preview?.let {
+            previewFrame?.removeView(it)
+            it.dispose()
+        }
+        preview = null
+    }
+
+    private fun showArtifact(target: String) {
+        val frame = previewFrame ?: return
+        closeArtifact()
+        overlayView?.findFocus()?.clearFocus()
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+            .hideSoftInputFromWindow(frame.windowToken, 0)
+        preview = ArtifactPane(this, currentSessionId, target) { closeArtifact() }
+        frame.addView(preview, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    private fun showLatest(messages: List<ChatHeadMessage>) {
+        if (autoPreview && isExpanded) {
+            messages.lastOrNull { it.latest && it.preview.isNotEmpty() }?.let { showArtifact(it.preview) }
+        }
+    }
+
     private var isExpanded = true
     private var currentSessionId = ""
     private var currentNotificationFingerprint = ""
@@ -109,6 +138,16 @@ class ChatHeadOverlayService : Service() {
         }
         if (intent?.action == ACTION_REFRESH) {
             refreshVisibleSession(intent.getStringExtra(EXTRA_SESSION_ID).orEmpty())
+            return START_NOT_STICKY
+        }
+        if (intent?.action == "float-preview") {
+            val id = intent.getStringExtra("conversation") ?: return START_NOT_STICKY
+            val cached = ChatHeadSessionCache.load(this, id)
+            currentUnreadCount = 0
+            show(cached?.title ?: "Agentic Messenger", id, cached?.avatarUri.orEmpty(),
+                cached?.messages.orEmpty(), cached?.isWorking == true, autoScrollToBottom = true)
+            emitSessionEvent(ChatHeadModule.EVENT_OPENED, id)
+            ChatHeadReplyService.start(this, id, refresh = true)
             return START_NOT_STICKY
         }
         val title = intent?.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Agentic Messenger" }
@@ -270,7 +309,7 @@ class ChatHeadOverlayService : Service() {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_BACK && isExpanded) {
                     if (event.action == KeyEvent.ACTION_UP) {
-                        minimizeExpandedOverlay()
+                        if (preview != null) closeArtifact() else minimizeExpandedOverlay()
                     }
                     return true
                 }
@@ -388,6 +427,7 @@ class ChatHeadOverlayService : Service() {
             .coerceAtLeast(dp(120))
             .coerceAtMost(dp(180))
         val transcriptFrame = FrameLayout(this)
+        previewFrame = transcriptFrame
         card.addView(transcriptFrame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, messagesHeight))
         transcriptFrame.addView(messagesScroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         messagesScroll.addView(messagesColumn, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -567,6 +607,7 @@ class ChatHeadOverlayService : Service() {
 
         minimizeOverlayAction = {
             if (isExpanded) {
+                closeArtifact()
                 isExpanded = false
                 card.visibility = View.GONE
                 replyInput.clearFocus()
@@ -596,6 +637,9 @@ class ChatHeadOverlayService : Service() {
             }
             isExpanded = true
             card.visibility = View.VISIBLE
+            autoPreview = true
+            showLatest(ChatHeadSessionCache.load(this, sessionId)?.messages.orEmpty())
+            runCatching { ChatHeadReplyService.start(this, sessionId, refresh = true) }
             val overlay = overlayView
             val layout = params
             if (overlay != null && layout != null) {
@@ -629,6 +673,7 @@ class ChatHeadOverlayService : Service() {
                 runCatching { windowManager.updateViewLayout(overlay, params) }
             }
             if (hasFocus) {
+                closeArtifact()
                 (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
                     .showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
             }
@@ -647,7 +692,13 @@ class ChatHeadOverlayService : Service() {
                 dp(22).toFloat()
             )
             setPadding(dp(18), dp(12), dp(18), dp(12))
-            if (item.attachment) {
+            if (item.preview.isNotEmpty()) {
+                text = "\u25B6  " + item.text
+                setTextColor(Color.rgb(0, 105, 225))
+                textSize = 15f
+                contentDescription = "Preview " + item.text
+                setOnClickListener { showArtifact(item.preview) }
+            } else if (item.attachment) {
                 contentDescription = "Open ${item.text} in full conversation"
                 setOnClickListener { openHappy(sessionId, dismissOverlay = false) }
             } else if (!outgoing) {
@@ -913,6 +964,8 @@ class ChatHeadOverlayService : Service() {
     }
 
     private fun removeOverlay() {
+        closeArtifact()
+        previewFrame = null
         hideDismissTarget()
         val view = overlayView
         overlayView = null
@@ -993,6 +1046,7 @@ class ChatHeadOverlayService : Service() {
             return
         }
         val cached = ChatHeadSessionCache.load(this, sessionId) ?: return
+        showLatest(cached.messages)
         val column = messagesColumnView ?: return
         val scroll = messagesScrollView ?: return
         val wasAtBottom = currentTranscriptAtBottom
