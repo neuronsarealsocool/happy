@@ -24,6 +24,8 @@ class ArtifactPane(context: Context, private val session: String, target: String
     companion object {
         val pending = ConcurrentHashMap<String, ArtifactPane>()
         private const val LIMIT = 5L * 1024 * 1024 * 1024
+        private data class Handoff(val session: String, val uri: Uri, val file: File, val mime: String)
+        private var handoff: Handoff? = null
     }
 
     private val spec = JSONObject(target)
@@ -38,7 +40,7 @@ class ArtifactPane(context: Context, private val session: String, target: String
     private val status = TextView(context).apply {
         gravity = Gravity.CENTER
         setTextColor(Color.DKGRAY)
-        text = "Loading preview…"
+        text = "Reading file from computer…"
     }
     private var web: WebView? = null
     private var pdf: PdfRenderer? = null
@@ -66,6 +68,17 @@ class ArtifactPane(context: Context, private val session: String, target: String
         bar.addView(action("Close", close), -2, -1)
         if (context is android.app.Activity && ChatHeadOverlayService.canDrawOverlays(context)) {
             bar.addView(action("Float") {
+                // Transfer ownership once, without caching subsequent opens of a changed file.
+                if (!shared && !remote && mime.isNotEmpty() && file.isFile) {
+                    val item = Handoff(session, uri, file, mime)
+                    handoff = item
+                    shared = true
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        if (handoff === item) handoff = null
+                        item.file.delete()
+                        item.file.parentFile?.delete()
+                    }, 60000)
+                }
                 context.startService(Intent(context, ChatHeadOverlayService::class.java)
                     .setAction("float-preview").putExtra("conversation", session))
                 close()
@@ -82,7 +95,15 @@ class ArtifactPane(context: Context, private val session: String, target: String
         }, LayoutParams(0, -1, 1f))
         addView(body, LayoutParams(-1, 0, 1f))
         body.addView(status, -1, -1)
-        if (remote && uri.scheme in listOf("https", "http") && uri.host != null) {
+        val item = handoff
+        if (context is ChatHeadOverlayService && item?.session == session &&
+            (item.uri == uri || (uri.scheme == null && !uri.toString().startsWith("/") &&
+                item.uri.toString().endsWith("/" + uri.toString()))) &&
+            directory.mkdirs() && item.file.renameTo(file)) {
+            handoff = null
+            expected = file.length()
+            post { if (isAttachedToWindow) finish(item.mime, "") }
+        } else if (remote && uri.scheme in listOf("https", "http") && uri.host != null) {
             bar.addView(action("Open") { launch(Intent(Intent.ACTION_VIEW, uri)) }, -2, -1)
             browser(true).loadUrl(uri.toString())
         } else if (!remote && (uri.scheme?.length ?: 0) <= 1) {
@@ -239,6 +260,13 @@ class ArtifactPane(context: Context, private val session: String, target: String
         web?.let { body.removeView(it); it.destroy() }
         pdf?.close()
         if (!shared) file.delete()
+        else if (handoff?.file != file) {
+            val expired = file
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                expired.delete()
+                expired.parentFile?.delete()
+            }, 3600000)
+        }
         directory.delete()
     }
 }

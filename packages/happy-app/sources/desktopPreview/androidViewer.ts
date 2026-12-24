@@ -23,11 +23,15 @@ async function view() {
         const nav = document.createElement('nav');
         body.append(canvas, nav);
         const scene = await renderModel(canvas, '/file', type, new AbortController().signal);
-        const modes = document.createElement('select');
-        modes.ariaLabel = 'Lighting';
-        for (const name of ['Studio', 'Daylight', 'Dark Studio', 'Original Scene']) modes.add(new Option(name));
-        modes.onchange = () => scene.setPreset(modes.value as Preset);
-        nav.append(modes);
+        // Service WebViews can't reliably open Android's separate select dialog.
+        const modes: Preset[] = ['Studio', 'Daylight', 'Dark Studio', 'Original Scene'];
+        let mode = 0;
+        const lighting = button(nav, modes[0], () => {
+            mode = (mode + 1) % modes.length;
+            scene.setPreset(modes[mode]);
+            lighting.textContent = modes[mode];
+        });
+        lighting.style.flexShrink = '0';
         if (scene.render) {
             const still = new Image();
             still.src = scene.render;
