@@ -75,6 +75,7 @@ class ChatHeadOverlayService : Service() {
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
             .hideSoftInputFromWindow(frame.windowToken, 0)
         preview = ArtifactPane(this, currentSessionId, target) { closeArtifact() }
+        preview?.translationZ = dp(10).toFloat()
         frame.addView(preview, FrameLayout.LayoutParams(-1, -1))
     }
 

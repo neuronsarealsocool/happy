@@ -45,6 +45,11 @@ class ArtifactPane(context: Context, private val session: String, target: String
     private var web: WebView? = null
     private var pdf: PdfRenderer? = null
     private var mime = ""
+    private var sourceMime = ""
+    private var displayFile = file
+    private val blend = !remote && uri.toString().endsWith(".blend", ignoreCase = true)
+    private val exports = ArrayDeque(listOf("-Preview.glb", ".glb"))
+    private var exportName = ""
     private var shared = false
     private var expected = 0L
     private val bar = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -69,8 +74,8 @@ class ArtifactPane(context: Context, private val session: String, target: String
         if (context is android.app.Activity && ChatHeadOverlayService.canDrawOverlays(context)) {
             bar.addView(action("Float") {
                 // Transfer ownership once, without caching subsequent opens of a changed file.
-                if (!shared && !remote && mime.isNotEmpty() && file.isFile) {
-                    val item = Handoff(session, uri, file, mime)
+                if (!shared && !remote && sourceMime.isNotEmpty() && file.isFile) {
+                    val item = Handoff(session, uri, file, sourceMime)
                     handoff = item
                     shared = true
                     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
@@ -107,17 +112,39 @@ class ArtifactPane(context: Context, private val session: String, target: String
             bar.addView(action("Open") { launch(Intent(Intent.ACTION_VIEW, uri)) }, -2, -1)
             browser(true).loadUrl(uri.toString())
         } else if (!remote && (uri.scheme?.length ?: 0) <= 1) {
-            pending[token] = this
-            runCatching {
-                context.startService(Intent(context, ChatHeadReplyService::class.java).apply {
-                    putExtra("sessionId", session)
-                    putExtra("preview", spec.put("token", token).toString())
-                })
-            }.onFailure {
-                pending.remove(token)
-                status.text = "Open Agentic Messenger to reconnect."
-            }
+            requestFile(uri.toString())
         } else status.text = "Unsupported address."
+    }
+
+    private fun requestFile(path: String) {
+        pending[token] = this
+        val request = JSONObject().put("token", token).put("uri", path).put("title", title)
+        runCatching {
+            context.startService(Intent(context, ChatHeadReplyService::class.java).apply {
+                putExtra("sessionId", session)
+                putExtra("preview", request.toString())
+            })
+        }.onFailure {
+            pending.remove(token)
+            status.text = "Open Agentic Messenger to reconnect."
+        }
+    }
+
+    // Only the presentation file changes. Open and Share always use the original source.
+    private fun nextExport() {
+        if (displayFile != file) displayFile.delete()
+        expected = 0L
+        val stem = uri.toString().dropLast(".blend".length)
+        if (exports.isEmpty()) {
+            status.text = "No readable 3D export found. Export " + stem.substringAfterLast('/').substringAfterLast('\\') +
+                ".glb beside the Blender file, then reopen it."
+            return
+        }
+        val path = stem + exports.removeFirst()
+        exportName = path.substringAfterLast('/').substringAfterLast('\\')
+        displayFile = File(directory, "scene.glb")
+        status.text = "Looking for $exportName…"
+        requestFile(path)
     }
 
     private fun launch(intent: Intent) {
@@ -128,27 +155,46 @@ class ArtifactPane(context: Context, private val session: String, target: String
     @Synchronized fun append(data: String, total: Long): Int {
         if (pending[token] !== this) return 0
         if (expected == 0L) {
+            if (displayFile != file) require(total <= 128L * 1024 * 1024) { "Export too large." }
             require(total in 1..LIMIT) { "File exceeds 5 GiB." }
             directory.mkdirs()
             require(directory.usableSpace > total + 32L * 1024 * 1024) { "Not enough free space on phone." }
             expected = total
         }
         val bytes = Base64.decode(data, Base64.DEFAULT)
-        require(bytes.isNotEmpty() && total == expected && file.length() + bytes.size <= total)
-        file.appendBytes(bytes)
-        val percent = file.length() * 100 / total
+        require(bytes.isNotEmpty() && total == expected && displayFile.length() + bytes.size <= total)
+        displayFile.appendBytes(bytes)
+        val percent = displayFile.length() * 100 / total
         post { if (pending.containsKey(token)) status.text = "Loading preview · $percent%" }
         return bytes.size
     }
 
     fun finish(type: String, error: String) {
-        if (error.isNotEmpty() || expected == 0L || file.length() != expected) {
+        val incomplete = error.isNotEmpty() || expected == 0L || displayFile.length() != expected
+        if (displayFile != file) {
+            val valid = !incomplete && type == "model/gltf-binary" && runCatching {
+                displayFile.inputStream().use { input ->
+                    val magic = ByteArray(4)
+                    input.read(magic) == 4 && magic.contentEquals("glTF".toByteArray())
+                }
+            }.getOrDefault(false)
+            if (!valid) return nextExport()
+            addView(TextView(context).apply {
+                text = "Preview: $exportName"
+                gravity = Gravity.CENTER
+                setTextColor(Color.DKGRAY)
+                textSize = 12f
+            }, 1, LayoutParams(-1, -2))
+        } else if (incomplete) {
             status.text = error.ifEmpty { "Empty or incomplete file." }
             return
+        } else {
+            sourceMime = type
+            bar.addView(action("Open") { send(false) }, -2, -1)
+            bar.addView(action("Share") { send(true) }, -2, -1)
+            if (blend) return nextExport()
         }
         mime = type
-        bar.addView(action("Open") { send(false) }, -2, -1)
-        bar.addView(action("Share") { send(true) }, -2, -1)
         runCatching {
             when {
                 mime == "application/pdf" -> pages()
@@ -162,8 +208,8 @@ class ArtifactPane(context: Context, private val session: String, target: String
 
     private fun send(share: Boolean) {
         val content = FileProvider.getUriForFile(context, context.packageName + ".FileSystemFileProvider", file)
-        val intent = if (share) Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, content)
-            else Intent(Intent.ACTION_VIEW).setDataAndType(content, mime)
+        val intent = if (share) Intent(Intent.ACTION_SEND).setType(sourceMime).putExtra(Intent.EXTRA_STREAM, content)
+            else Intent(Intent.ACTION_VIEW).setDataAndType(content, sourceMime)
         shared = true
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         launch(if (share) Intent.createChooser(intent, title) else intent)
@@ -238,7 +284,7 @@ class ArtifactPane(context: Context, private val session: String, target: String
         val start = match?.groupValues?.get(1)?.toLong() ?: 0L
         val end = minOf(expected - 1, match?.groupValues?.get(2)?.toLongOrNull() ?: Long.MAX_VALUE)
         require(start in 0..end)
-        val input = file.inputStream()
+        val input = displayFile.inputStream()
         input.channel.position(start)
         val stream = object : java.io.FilterInputStream(input) {
             var left = end - start + 1
@@ -259,6 +305,7 @@ class ArtifactPane(context: Context, private val session: String, target: String
         pending.remove(token)
         web?.let { body.removeView(it); it.destroy() }
         pdf?.close()
+        if (displayFile != file) displayFile.delete()
         if (!shared) file.delete()
         else if (handoff?.file != file) {
             val expired = file
