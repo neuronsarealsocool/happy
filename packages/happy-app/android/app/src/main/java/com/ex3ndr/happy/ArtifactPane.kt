@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
+import android.media.AudioManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.text.TextUtils
@@ -44,6 +46,7 @@ class ArtifactPane(context: Context, private val session: String, target: String
     }
     private var web: WebView? = null
     private var pdf: PdfRenderer? = null
+    private var releaseAudio: (() -> Unit)? = null
     private var mime = ""
     private var sourceMime = ""
     private var displayFile = file
@@ -200,6 +203,7 @@ class ArtifactPane(context: Context, private val session: String, target: String
         runCatching {
             when {
                 mime == "application/pdf" -> pages()
+                mime.startsWith("audio/") -> audio()
                 mime.startsWith("model/") && expected > 128L * 1024 * 1024 ->
                     status.text = "Large 3D file. Use Open or Share to view it externally."
                 mime == "text/html" -> browser(false).loadUrl("$origin/file")
@@ -215,6 +219,107 @@ class ArtifactPane(context: Context, private val session: String, target: String
         shared = true
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         launch(if (share) Intent.createChooser(intent, title) else intent)
+    }
+
+    // Play the completed local file directly. WebView range reads can stall mid-track.
+    @Suppress("DEPRECATION") // Audio focus API shared with Android 7.
+    private fun audio() {
+        val player = MediaPlayer()
+        val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val play = action("Play") {}
+        val time = TextView(context).apply { setTextColor(Color.DKGRAY); gravity = Gravity.CENTER }
+        val seek = SeekBar(context).apply { contentDescription = "Playback position" }
+        val controls = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER
+            addView(time, -1, dp(30))
+            addView(seek, -1, dp(48))
+            addView(play, -1, dp(48))
+        }
+        var closed = false
+        var dragging = false
+        var ended = false
+        fun clock(ms: Int) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
+        fun show(ms: Int) {
+            seek.progress = ms
+            time.text = "${clock(ms)} / ${clock(seek.max)}"
+        }
+        val tick = object : Runnable {
+            override fun run() {
+                if (closed || !player.isPlaying) return
+                if (!dragging) show(player.currentPosition)
+                controls.postDelayed(this, 250)
+            }
+        }
+        val focus = AudioManager.OnAudioFocusChangeListener { change ->
+            if (change < 0 && !closed && player.isPlaying) play.performClick()
+        }
+        fun stopped() {
+            controls.removeCallbacks(tick)
+            play.text = "Play"
+            manager.abandonAudioFocus(focus)
+        }
+        releaseAudio = {
+            closed = true
+            stopped()
+            player.release()
+        }
+        fun fail() {
+            releaseAudio?.invoke()
+            releaseAudio = null
+            body.removeView(controls)
+            status.text = "Unable to play audio. Use Open or Share."
+        }
+        player.setOnErrorListener { _, _, _ -> if (!closed) fail(); true }
+        player.setOnPreparedListener {
+            if (closed) return@setOnPreparedListener
+            seek.max = player.duration.coerceAtLeast(1)
+            show(0)
+            status.text = ""
+            body.addView(controls, -1, -1)
+        }
+        player.setOnCompletionListener {
+            if (!closed) {
+                ended = true
+                stopped()
+                show(seek.max)
+                play.text = "Replay"
+            }
+        }
+        play.setOnClickListener {
+            if (closed) return@setOnClickListener
+            if (player.isPlaying) {
+                player.pause()
+                stopped()
+            } else if (manager.requestAudioFocus(focus, AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                if (ended) player.seekTo(0)
+                ended = false
+                player.start()
+                play.text = "Pause"
+                tick.run()
+            } else Toast.makeText(context, "Audio is in use.", Toast.LENGTH_SHORT).show()
+        }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(bar: SeekBar) { dragging = true }
+            override fun onStopTrackingTouch(bar: SeekBar) {
+                dragging = false
+                onProgressChanged(bar, bar.progress, true)
+            }
+            override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
+                if (closed || !fromUser) return
+                show(value)
+                if (!dragging) {
+                    if (ended) play.text = "Play"
+                    ended = false
+                    player.seekTo(value)
+                }
+            }
+        })
+        runCatching {
+            file.inputStream().use { player.setDataSource(it.fd) }
+            player.prepareAsync()
+        }.onFailure { fail() }
     }
 
     private fun pages() {
@@ -305,6 +410,8 @@ class ArtifactPane(context: Context, private val session: String, target: String
 
     @Synchronized fun dispose() {
         pending.remove(token)
+        releaseAudio?.invoke()
+        releaseAudio = null
         web?.let { body.removeView(it); it.destroy() }
         pdf?.close()
         if (displayFile != file) displayFile.delete()
