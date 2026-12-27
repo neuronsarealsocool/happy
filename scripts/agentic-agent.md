@@ -1,5 +1,11 @@
 # Happy Agent discovery fallback (Windows, experimental)
 
+Keep `agentic-attachments.mjs` alongside the launcher. Restart the idle agent
+after updating. Attachments use Happy's encrypted blob store (10 MiB each).
+Images are passed to the model. Other files are saved in unique
+`agentic-upload-*` folders inside the active local project. These files remain
+on disk as plaintext; remove them when finished and do not commit private files.
+
 For mandatory Blender modelling across workspaces, install the whole
 `.agents/skills/blender-studio` directory under `~/.agents/skills/` and
 merge the 3D modelling section of the repository's AGENTS.md into

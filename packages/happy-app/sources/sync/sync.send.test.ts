@@ -180,6 +180,25 @@ describe('first message session hydration', () => {
         expect(accepted).not.toHaveBeenCalled();
     });
 
+    it('keeps Android batches intact if one upload fails', async () => {
+        const { Platform } = await import('react-native');
+        const previous = Platform.OS;
+        try {
+            Object.assign(Platform, { OS: 'android' });
+            const target = await sessionRecord('new-session');
+            fetchMock.mockResolvedValue({ ok: true, json: async () => ({ sessions: [target] }) });
+            await engine.fetchSessions();
+            const image = { id: 'a', name: 'a.png', uri: 'file:///a.png', mimeType: 'image/png', size: 1 };
+            vi.spyOn(engine, 'uploadAttachmentsForSession').mockResolvedValue({ uploaded: [{ ...image, ref: 'a' }], failed: 1 });
+            const ok = await engine.sendMessage('new-session', 'both', { attachments: [image, { ...image, id: 'b' }] });
+            expect(ok).toBe(false);
+            expect(engine.pendingOutbox.size).toBe(0);
+            expect(mocks.alert).toHaveBeenCalledWith('Files not sent', expect.any(String));
+        } finally {
+            Object.assign(Platform, { OS: previous });
+        }
+    });
+
     it('does not queue file events or text after Stop during attachment upload', async () => {
         const target = await sessionRecord('new-session');
         fetchMock.mockResolvedValue({ ok: true, json: async () => ({ sessions: [target] }) });

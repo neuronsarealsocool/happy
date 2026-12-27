@@ -77,5 +77,8 @@ describe('Rig attachment policy', () => {
         expect(isAttachmentAllowedByPolicy({ mimeType: 'image/png', size: 10 }, policy)).toBe(true);
         expect(isAttachmentAllowedByPolicy({ mimeType: 'image/png', size: 11 }, policy)).toBe(false);
         expect(isAttachmentAllowedByPolicy({ mimeType: 'application/pdf', size: 5 }, policy)).toBe(false);
+        const anyFile = { ...policy, mediaTypes: ['*/*'] };
+        expect(isAttachmentAllowedByPolicy({ mimeType: 'application/pdf', size: 5 }, anyFile)).toBe(true);
+        expect(isAttachmentAllowedByPolicy({ mimeType: 'text/plain', size: 11 }, anyFile)).toBe(false);
     });
 });

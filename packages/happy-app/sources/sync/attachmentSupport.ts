@@ -35,7 +35,7 @@ export function isAttachmentAllowedByPolicy(
 ): boolean {
     const sizeAllowed = attachment.size <= 0 || attachment.size <= policy.maxBytes;
     const mediaAllowed = policy.mediaTypes.some((allowed) => (
-        allowed === attachment.mimeType
+        allowed === '*/*' || allowed === attachment.mimeType
         || (allowed.endsWith('/*') && attachment.mimeType.startsWith(allowed.slice(0, -1)))
     ));
     return sizeAllowed && mediaAllowed;

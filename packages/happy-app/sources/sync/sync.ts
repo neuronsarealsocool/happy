@@ -673,6 +673,7 @@ class Sync {
         for (const attachment of attachments) {
             try {
                 const bytes = await readFileBytes(attachment.uri);
+                if (bytes.length > 10 * 1024 * 1024) throw new Error('File exceeds 10 MiB');
                 const encrypted = encryptBlob(bytes, blobKey);
 
                 const upload = await requestAttachmentUpload(
@@ -688,7 +689,7 @@ class Sync {
                 uploaded.push({
                     ref,
                     name: attachment.name,
-                    size: attachment.size,
+                    size: bytes.length,
                     mimeType: attachment.mimeType,
                     width: attachment.width,
                     height: attachment.height,
@@ -802,6 +803,10 @@ class Sync {
             && (attachments?.length ?? 0) > (effectiveAttachments?.length ?? 0);
 
         if (attachmentPlan.shouldShowUnsupportedAlert || rejectedByRigPolicy) {
+            if (Platform.OS === 'android') {
+                Modal.alert('Files not sent', 'Check the file type and size. For documents, update the PC Agentic Messenger launcher and reconnect.');
+                return false;
+            }
             Modal.alert(
                 t('imageUpload.notSupportedTitle'),
                 t('imageUpload.notSupportedMessage'),
@@ -819,6 +824,10 @@ class Sync {
             const { uploaded, failed } = await this.uploadAttachmentsForSession(sessionId, effectiveAttachments);
 
             if (failed > 0) {
+                if (Platform.OS === 'android') {
+                    Modal.alert('Files not sent', 'The upload failed. Check your connection and try again.');
+                    return false;
+                }
                 Modal.alert(
                     t('imageUpload.uploadFailedTitle'),
                     t('imageUpload.uploadFailedMessage', { count: failed }),
@@ -981,7 +990,8 @@ class Sync {
     async sendChatHeadMessage(sessionId: string, text: string, attachments?: AttachmentPreview[]) {
         await this.prepareSessionForMessage(sessionId);
         await this.resumeChatHeadSessionIfNeeded(sessionId);
-        await this.sendMessage(sessionId, text, { source: 'chat', attachments, deferFlush: true });
+        const accepted = await this.sendMessage(sessionId, text, { source: 'chat', attachments, deferFlush: true });
+        if (!accepted) throw new Error('Message not accepted. Kept in the chat head queue.');
         await this.flushOutbox(sessionId, Sync.BACKGROUND_SEND_TIMEOUT_MS);
     }
 

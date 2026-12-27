@@ -1,4 +1,4 @@
-import { NativeModules } from 'react-native';
+import { NativeModules, ToastAndroid } from 'react-native';
 import { sessionReadFile } from '@/sync/ops';
 import { mimeForPath, sessionReadablePathCandidates, friendlyReadError } from '@/desktopPreview/sessionFiles';
 import { mobileHtml } from '@/desktopPreview/mobileHtml';
@@ -46,7 +46,12 @@ export async function drainAndroidChatHeadReplies(sessionId: string) {
             }
             if (attachments.length > 0) {
                 console.warn(`[chat-head] ${sessionId}: sending ${attachments.length} attachment(s)`);
-                await sync.sendChatHeadMessage(sessionId, '', attachments);
+                try {
+                    await sync.sendChatHeadMessage(sessionId, '', attachments);
+                } catch (error) {
+                    ToastAndroid.show('Upload not confirmed. Files remain queued.', ToastAndroid.LONG);
+                    throw error;
+                }
                 for (const attachment of attachments) {
                     await acknowledgeAndroidChatHeadPendingAttachment(sessionId, attachment.id);
                 }
