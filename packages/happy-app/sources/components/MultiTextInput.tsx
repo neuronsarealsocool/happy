@@ -261,6 +261,7 @@ export const MultiTextInput = React.memo(React.forwardRef<MultiTextInputHandle, 
             {editable ? (
                 <TextInput
                     ref={inputRef}
+                    disableFullscreenUI
                     style={textStyle}
                     placeholder={placeholder}
                     placeholderTextColor={theme.colors.input.placeholder}

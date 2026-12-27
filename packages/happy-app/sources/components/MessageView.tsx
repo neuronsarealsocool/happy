@@ -61,7 +61,7 @@ function CopyHoverFrame(props: {
   return (
     <View
       {...webHoverProps}
-      style={styles.copyFrame}
+      style={[styles.copyFrame, Platform.OS === 'web' && props.align === 'right' && styles.webOutgoingFrame]}
     >
       {props.children}
       {showCopyButton ? (
@@ -437,6 +437,10 @@ const styles = StyleSheet.create((theme) => ({
     position: 'relative',
     maxWidth: '100%',
   },
+  // Limit the outer frame, not a percentage of the text's own intrinsic width.
+  webOutgoingFrame: {
+    maxWidth: '84%',
+  },
   copyButton: {
     position: 'absolute',
     top: -10,
@@ -478,7 +482,7 @@ const styles = StyleSheet.create((theme) => ({
     paddingVertical: Platform.OS === 'web' ? 7 : 10,
     borderRadius: Platform.OS === 'web' ? 20 : 22,
     marginBottom: Platform.OS === 'web' ? 8 : 10,
-    maxWidth: Platform.OS === 'web' ? '84%' : '76%',
+    maxWidth: Platform.OS === 'web' ? '100%' : '76%',
   },
   userMessageBubbleSolid: {
     borderWidth: 0,
@@ -551,11 +555,11 @@ const styles = StyleSheet.create((theme) => ({
     borderColor: '#FFFFFF',
   },
   agentBubbleColumn: {
-    maxWidth: Platform.OS === 'web' ? '100%' : '78%',
+    maxWidth: Platform.OS === 'web' ? '86%' : '78%',
     flexShrink: 1,
   },
   agentMessageBubble: {
-    maxWidth: Platform.OS === 'web' ? '86%' : '100%',
+    maxWidth: '100%',
     paddingHorizontal: Platform.OS === 'web' ? 14 : 18,
     paddingVertical: Platform.OS === 'web' ? 7 : 10,
     borderRadius: Platform.OS === 'web' ? 20 : 22,
