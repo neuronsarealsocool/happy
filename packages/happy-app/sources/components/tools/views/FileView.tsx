@@ -8,7 +8,7 @@
  * ratio is used until the actual image lands and contentFit shows it.
  */
 import * as React from 'react';
-import { View, Text } from 'react-native';
+import { Platform, View, Text } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -20,6 +20,7 @@ import { thumbhashToDataUri } from '@/utils/thumbhash';
 const fileInputSchema = z.object({
     ref: z.string(),
     name: z.string(),
+    mimeType: z.string().optional(),
     size: z.number().optional(),
     image: z.object({
         width: z.number(),
@@ -46,7 +47,18 @@ export const FileView = React.memo<ToolViewProps>(({ tool, sessionId }) => {
         return uri ? { uri } : undefined;
     }, [image?.thumbhash]);
 
-    const { uri, error } = useAttachmentImage(sessionId ?? '', sessionId ? ref : undefined);
+    const document = Platform.OS === 'android' && !image && !(parsed.data.mimeType
+        ? parsed.data.mimeType.startsWith('image/')
+        : /\.(png|jpe?g|gif|webp|heic|heif|avif|bmp|svg|tiff?)$/i.test(name));
+    const { uri, error } = useAttachmentImage(sessionId ?? '', sessionId && !document ? ref : undefined);
+    if (document) {
+        return (
+            <View style={[styles.inlineContainer, { flexDirection: 'row', alignItems: 'center' }]}>
+                <Ionicons name="document-outline" size={18} color={theme.colors.textSecondary} />
+                <Text selectable style={{ flexShrink: 1, color: theme.colors.text }}>{name}</Text>
+            </View>
+        );
+    }
 
     // Pick display dimensions. Real w/h drives the aspect ratio when present,
     // but a missing image{} block (older messages, iOS picker that didn't

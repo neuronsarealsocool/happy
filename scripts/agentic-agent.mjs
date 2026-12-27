@@ -81,6 +81,15 @@ const edits = {
 registerHooks({
     load(url, context, nextLoad) {
         const file = url.split('/').at(-1);
+        if (process.platform === 'win32' && url.endsWith('/happy-agent-compute/dist/supervisor/createSupervisorCommand.js')) {
+            const bytes = readFileSync(new URL(url));
+            if (createHash('sha256').update(bytes).digest('hex') !== 'd37e4a7d0aec3b61d8b5da1a5159ae4ae0d8c7231112c5218026b88721eab261')
+                throw Error('Unsupported Happy supervisor command.');
+            // Nested pnpm installs can exceed CreateProcess MAX_PATH even when the binary exists.
+            const source = 'import { toNamespacedPath } from "node:path";\n' + bytes.toString()
+                .replace('command: options.supervisorPath,', 'command: toNamespacedPath(options.supervisorPath),');
+            return { format: 'module', source, shortCircuit: true };
+        }
         if (process.platform === 'win32' && url.endsWith('/happy-agent-compute/dist/sandbox/impl/createToolEnvironment.js')) {
             const bytes = readFileSync(new URL(url));
             if (createHash('sha256').update(bytes).digest('hex') !== '6a55cbbf8d8a31523857e204b71a743cfac34c9cfa5426ea8642f6ce2436b8d6')
