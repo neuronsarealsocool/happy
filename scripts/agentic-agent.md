@@ -5,6 +5,8 @@ after updating. Attachments use Happy's encrypted blob store (10 MiB each).
 Images are passed to the model. Other files are saved in unique
 `agentic-upload-*` folders inside the active local project. These files remain
 on disk as plaintext; remove them when finished and do not commit private files.
+UTF-8 TXT, MD, CSV, JSON and LOG files up to 8 KiB are also supplied to the
+model as untrusted text. Other documents require file tools to interpret.
 
 For mandatory Blender modelling across workspaces, install the whole
 `.agents/skills/blender-studio` directory under `~/.agents/skills/` and

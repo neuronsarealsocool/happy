@@ -54,8 +54,8 @@ const edits = {
         `async saveDocument(ctx, agentId, attachment, bytes) {
             const root = await this.#readRoot(ctx, agentId);
             if (!this.#runners.native(root.runnerId)) throw Error("Document uploads require a local runner.");
-            const { saveDocument } = await import(${JSON.stringify(new URL('./agentic-attachments.mjs', import.meta.url).href)});
-            return saveDocument(root.root, attachment, bytes);
+            const { saveDocument, describeDocument } = await import(${JSON.stringify(new URL('./agentic-attachments.mjs', import.meta.url).href)});
+            return describeDocument(await saveDocument(root.root, attachment, bytes), bytes);
         }
         async readFile(ctx, agentId, request) {
             if (request.desktopAction) {

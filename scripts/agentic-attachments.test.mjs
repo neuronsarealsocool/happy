@@ -3,7 +3,15 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, realpath } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { saveDocument } from './agentic-attachments.mjs';
+import { describeDocument, saveDocument } from './agentic-attachments.mjs';
+
+test('only small UTF-8 documents include text alongside the saved path', () => {
+    assert.deepEqual(describeDocument('x.txt', Buffer.from('abc')), { path: 'x.txt', text: 'abc' });
+    for (const bytes of [Buffer.alloc(8193, 65), Buffer.of(0), Buffer.of(255)]) {
+        assert.deepEqual(describeDocument('x.txt', bytes), { path: 'x.txt' });
+    }
+    assert.deepEqual(describeDocument('x.pdf', Buffer.from('abc')), { path: 'x.pdf' });
+});
 
 test('documents stay under the project, preserve bytes and cannot overwrite one another', async t => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'upload-test-')));
