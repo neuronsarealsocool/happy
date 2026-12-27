@@ -1122,7 +1122,24 @@ class ChatHeadOverlayService : Service() {
         }
     }
 
-    private fun messagesForDisplay(sessionId: String, cachedMessages: List<ChatHeadMessage>): List<ChatHeadMessage> {
+    private fun messagesForDisplay(sessionId: String, messages: List<ChatHeadMessage>): List<ChatHeadMessage> {
+        // A summary often repeats just the basename of the file presented earlier in this turn.
+        val presented = mutableMapOf<String, MutableMap<String, String>>()
+        val cachedMessages = messages.map { message ->
+            if (message.outgoing) presented.clear()
+            if (message.preview.isEmpty()) return@map message
+            val target = runCatching { org.json.JSONObject(message.preview) }.getOrNull() ?: return@map message
+            if (target.optString("kind") != "file") return@map message
+            val uri = target.optString("uri")
+            val name = uri.substringAfterLast('/').substringAfterLast('\\')
+            if (target.optString("id").contains(":file:")) {
+                presented.getOrPut(name) { mutableMapOf() }[uri] = message.preview
+            } else if (uri == name) {
+                val exact = presented[name]?.values?.singleOrNull()
+                if (exact != null) return@map message.copy(preview = exact)
+            }
+            message
+        }
         if (sessionId.isBlank()) return cachedMessages
         val pending = pendingReplies[sessionId].orEmpty()
         if (pending.isEmpty()) return cachedMessages
