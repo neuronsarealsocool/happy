@@ -66,6 +66,7 @@ object ChatHeadSessionCache {
                         put("attachment", message.attachment)
                         put("preview", message.preview)
                         put("latest", message.latest)
+                        put("createdAt", message.createdAt)
                     })
                 }
             })
