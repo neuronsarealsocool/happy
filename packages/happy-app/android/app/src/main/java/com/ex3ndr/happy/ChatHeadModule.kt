@@ -17,6 +17,22 @@ class ChatHeadModule(private val reactContext: ReactApplicationContext) : ReactC
 
     private var dialog: android.app.Dialog? = null
 
+    // Some keyboards still show an extracted editor with NO_FULLSCREEN alone.
+    @ReactMethod
+    fun keepEditorInline(viewId: Int) {
+        reactContext.runOnUiQueueThread {
+            val editor = reactContext.currentActivity?.currentFocus as? android.widget.EditText
+                ?: return@runOnUiQueueThread
+            if (editor.id != viewId) return@runOnUiQueueThread
+            val flags = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI or
+                android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN
+            if (editor.imeOptions and flags == flags) return@runOnUiQueueThread
+            editor.imeOptions = editor.imeOptions or flags
+            editor.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                ?.restartInput(editor)
+        }
+    }
+
     @ReactMethod
     fun openPreview(sessionId: String, target: String, promise: Promise) {
         reactContext.runOnUiQueueThread {

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { NativeModules } from 'react-native';
 import { Text, TextInput, Platform, View, NativeSyntheticEvent, TextInputKeyPressEventData, TextInputSelectionChangeEventData } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
 import { Typography } from '@/constants/Typography';
@@ -262,6 +263,9 @@ export const MultiTextInput = React.memo(React.forwardRef<MultiTextInputHandle, 
                 <TextInput
                     ref={inputRef}
                     disableFullscreenUI
+                    onFocus={Platform.OS === 'android' ? event =>
+                        NativeModules.HappyChatHeads?.keepEditorInline?.(event.nativeEvent.target)
+                        : undefined}
                     style={textStyle}
                     placeholder={placeholder}
                     placeholderTextColor={theme.colors.input.placeholder}
