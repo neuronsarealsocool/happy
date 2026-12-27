@@ -9,7 +9,8 @@ data class ChatHeadMessage(
     val outgoing: Boolean,
     val attachment: Boolean = false,
     val preview: String = "",
-    val latest: Boolean = false
+    val latest: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
 )
 
 data class ChatHeadSessionSnapshot(
@@ -219,6 +220,7 @@ object ChatHeadSessionCache {
                     put("attachment", message.attachment)
                     put("preview", message.preview)
                     put("latest", message.latest)
+                    put("createdAt", message.createdAt)
                 })
             }
         }
@@ -240,6 +242,7 @@ object ChatHeadSessionCache {
                     put("attachment", message.attachment)
                     put("preview", message.preview)
                     put("latest", message.latest)
+                    put("createdAt", message.createdAt)
                 })
             }
         }
@@ -269,7 +272,8 @@ object ChatHeadSessionCache {
                     outgoing = item.optBoolean("outgoing", false),
                     attachment = item.optBoolean("attachment", false),
                     preview = item.optString("preview"),
-                    latest = item.optBoolean("latest")
+                    latest = item.optBoolean("latest"),
+                    createdAt = item.optLong("createdAt", 0L)
                 )
             )
         }

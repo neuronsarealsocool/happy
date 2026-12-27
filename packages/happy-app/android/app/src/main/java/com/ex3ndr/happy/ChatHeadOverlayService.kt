@@ -709,7 +709,21 @@ class ChatHeadOverlayService : Service() {
         } else {
             messageParams.setMargins(dp(64), dp(18), dp(8), dp(12))
         }
+        if (item.createdAt > 0L) messageParams.bottomMargin = dp(2)
         container.addView(message, messageParams)
+        if (item.createdAt > 0L) {
+            val date = java.util.Date(item.createdAt)
+            val stamp = TextView(this).apply {
+                text = android.text.format.DateFormat.getMediumDateFormat(context).format(date) +
+                    "  " + android.text.format.DateFormat.getTimeFormat(context).format(date)
+                textSize = 12f
+                setTextColor(Color.rgb(92, 95, 104))
+            }
+            container.addView(stamp, LinearLayout.LayoutParams(-2, -2).apply {
+                gravity = messageParams.gravity
+                setMargins(dp(70), 0, dp(14), dp(5))
+            })
+        }
     }
 
     private fun setAvatarImage(imageView: ImageView, avatarUri: String) {

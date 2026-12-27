@@ -12,9 +12,12 @@ const state = vi.hoisted(() => ({
     session: null as any,
     platform: 'ios',
     scrollNode: null as any,
+    scrollToOffset: vi.fn(),
 }));
 vi.hoisted(() => {
     vi.stubGlobal('__DEV__', false);
+    vi.stubGlobal('requestAnimationFrame', (render: () => void) => { render(); return 1; });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 });
 
@@ -50,7 +53,7 @@ vi.mock('@shopify/flash-list', async () => {
             const node = state.scrollNode;
             ReactModule.useImperativeHandle(props.ref, () => ({
                 getScrollableNode: () => node,
-                scrollToOffset: vi.fn(),
+                scrollToOffset: state.scrollToOffset,
             }), [node]);
             return ReactModule.createElement(
             'FlashList',
@@ -253,6 +256,26 @@ describe('ChatList automatic history', () => {
             renderer.root.findByType('FlashList').props.onScroll({ nativeEvent: { contentOffset: { y: offset }, contentSize: { height: content }, layoutMeasurement: { height: viewport } } });
         });
     }
+    it.each(['web', 'android'])('follows new and streaming messages but pauses in history on %s', platform => {
+        state.platform = platform;
+        const renderer = open([userMessage('start', 1)], false);
+        layout(renderer);
+        state.scrollToOffset.mockClear();
+        state.messages = [agentMessage('reply', 2), ...state.messages];
+        renderChat(renderer);
+        expect(state.scrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: false });
+        state.messages = [{ ...state.messages[0], text: 'more' }, ...state.messages.slice(1)];
+        renderChat(renderer);
+        expect(state.scrollToOffset).toHaveBeenCalledTimes(2);
+        scroll(renderer, 250, 1800);
+        state.messages = [agentMessage('next', 3), ...state.messages];
+        renderChat(renderer);
+        expect(state.scrollToOffset).toHaveBeenCalledTimes(2);
+        scroll(renderer, 0, 1800);
+        state.messages = [agentMessage('last', 4), ...state.messages];
+        renderChat(renderer);
+        expect(state.scrollToOffset).toHaveBeenCalledTimes(3);
+    });
     // Mimics sync.loadOlderMessages: a call while a page is in flight is a
     // synchronous no-op, and the store's loading flag stays up until the page
     // settles. Each started page gets its own promise; finish/fail act on the

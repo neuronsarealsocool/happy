@@ -149,6 +149,15 @@ function RenderBlock(props: {
   }
 }
 
+const messageDate = new Intl.DateTimeFormat(undefined, {
+  day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
+});
+
+function MessageTimestamp({ createdAt }: { createdAt: number }) {
+  if (!(createdAt > 0) || !Number.isFinite(new Date(createdAt).getTime())) return null;
+  return <Text style={styles.timestamp}>{messageDate.format(createdAt)}</Text>;
+}
+
 function UserTextBlock(props: {
   message: UserTextMessage;
   metadata: Metadata | null;
@@ -203,6 +212,7 @@ function UserTextBlock(props: {
           <Ionicons name="locate-outline" size={16} color={styles.goalSentText.color} />
           <Text style={styles.goalSentText}>{t('message.sentAsGoal')}</Text>
         </View>
+        <MessageTimestamp createdAt={props.message.createdAt} />
       </View>
     );
   }
@@ -219,6 +229,7 @@ function UserTextBlock(props: {
         <View style={[styles.commandChip, styles.userMessageBubbleSolid, bubbleStyle]}>
           <Text style={styles.commandChipText}>/{parsed.commandName}</Text>
         </View>
+        <MessageTimestamp createdAt={props.message.createdAt} />
       </View>
     );
   }
@@ -232,6 +243,7 @@ function UserTextBlock(props: {
           <MarkdownView markdown={parsed.text} onOptionPress={handleOptionPress} sessionId={props.sessionId} textColor={theme.colors.userMessageText} />
         </View>
       </CopyHoverFrame>
+      <MessageTimestamp createdAt={props.message.createdAt} />
     </View>
   );
 }
@@ -273,6 +285,7 @@ function AgentTextBlock(props: {
               <MarkdownView markdown={props.message.text} onOptionPress={handleOptionPress} sessionId={props.sessionId} />
             </View>
           </CopyHoverFrame>
+          <MessageTimestamp createdAt={props.message.createdAt} />
           <ArtifactActionRow
             text={props.message.text}
             projectPath={props.metadata?.path}
@@ -444,6 +457,13 @@ const styles = StyleSheet.create((theme) => ({
   },
   copyButtonRight: {
     right: 0,
+  },
+  timestamp: {
+    color: theme.colors.textSecondary,
+    fontSize: 12,
+    marginHorizontal: 6,
+    marginTop: 3,
+    marginBottom: 5,
   },
   userMessageContainer: {
     maxWidth: '100%',

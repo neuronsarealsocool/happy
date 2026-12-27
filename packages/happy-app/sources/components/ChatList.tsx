@@ -23,7 +23,7 @@ import { DiffSyntaxCell, SyntaxViewport, SYNTAX_VIEWABILITY } from './diff/synta
 import { RoundButton } from './RoundButton';
 import { t } from '@/text';
 
-const SCROLL_THRESHOLD = 300;
+const SCROLL_THRESHOLD = 48;
 const DOCK_DETAILS_SHOW_OFFSET = 16;
 const DOCK_DETAILS_HIDE_OFFSET = 48;
 /**
@@ -66,11 +66,9 @@ const MAINTAIN_VISIBLE_CONTENT_POSITION = {
      * is forwarded to React Native's native maintainVisibleContentPosition,
      * which takes points — a fraction here is indistinguishable from off.
      *
-     * Generous, because the reader is either at the newest message or
-     * deliberately back in history, and the points in between are mostly the
-     * bottom row growing as it streams.
+     * Match the explicit follow and jump-button threshold.
      */
-    autoscrollToTopThreshold: 200,
+    autoscrollToTopThreshold: SCROLL_THRESHOLD,
 } as const;
 /**
  * How much history the list renders on open, and how much more it renders each
@@ -613,6 +611,23 @@ const ChatListInternal = React.memo((props: {
             setShowScrollButton(next);
         }
     }, [updateBottomDockVisibility, updateHeaderBackdropVisibility]);
+
+    // FlashList's native anchoring isn't available on every platform. Track
+    // only changes at the newest end, not pagination or historical edits.
+    const newest = messages[0];
+    const previousNewest = React.useRef(newest);
+    React.useLayoutEffect(() => {
+        const previous = previousNewest.current;
+        previousNewest.current = newest;
+        if (!props.active || !newest || previous === newest ||
+            scrollMetricsRef.current.offsetY > SCROLL_THRESHOLD) return;
+        const frame = requestAnimationFrame(() => {
+            if (scrollMetricsRef.current.offsetY <= SCROLL_THRESHOLD) {
+                listRef.current?.scrollToOffset({ offset: 0, animated: false });
+            }
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [newest, props.active]);
 
     const handleContentSizeChange = useCallback((_width: number, height: number) => {
         scrollMetricsRef.current.contentHeight = height;

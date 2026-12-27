@@ -99,18 +99,18 @@ export function cacheAndroidChatHeadSession(
     const latest = conversationArtifact(messages);
     const chatMessages = [...messages]
         .sort((a, b) => a.createdAt - b.createdAt)
-        .flatMap<{ text: string; outgoing: boolean; attachment?: boolean; preview?: string; latest?: boolean }>((message) => {
+        .flatMap<{ text: string; outgoing: boolean; createdAt?: number; attachment?: boolean; preview?: string; latest?: boolean }>((message) => {
             const files = presentedFiles([message]);
             if (files.length) return files.map(file => ({
                 text: file.title, outgoing: false, preview: JSON.stringify(file), latest: file.id === latest?.id,
             }));
             if (message.kind === 'user-text') {
                 const text = (message.displayText ?? message.text).trim();
-                return text ? [{ text, outgoing: true }] : [];
+                return text ? [{ text, outgoing: true, createdAt: message.createdAt }] : [];
             }
             if (message.kind === 'agent-text' && !message.isThinking) {
                 const text = message.text.trim();
-                return text ? [{ text, outgoing: false }, ...discoverPreviewTargetsInText(text).map(file => ({
+                return text ? [{ text, outgoing: false, createdAt: message.createdAt }, ...discoverPreviewTargetsInText(text).map(file => ({
                     text: file.title, outgoing: false, preview: JSON.stringify(file),
                     latest: latest?.uri === file.uri && latest.createdAt === message.createdAt,
                 }))] : [];
@@ -120,7 +120,7 @@ export function cacheAndroidChatHeadSession(
                     ? message.tool.input.name.trim()
                     : '';
                 const text = name || message.tool.description?.replace(/^Attached (?:file|image):\s*/i, '').trim();
-                return text ? [{ text: `Attachment: ${text}`, outgoing: false, attachment: true }] : [];
+                return text ? [{ text: `Attachment: ${text}`, outgoing: false, attachment: true, createdAt: message.createdAt }] : [];
             }
             return [];
         });
