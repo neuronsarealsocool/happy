@@ -57,10 +57,10 @@ class ChatHeadOverlayService : Service() {
     private var params: WindowManager.LayoutParams? = null
     private var preview: ArtifactPane? = null
     private var previewFrame: FrameLayout? = null
-    private var autoPreview = false
+    private var pendingFloatTarget: String? = null
 
     private fun closeArtifact() {
-        autoPreview = false
+        pendingFloatTarget = null
         preview?.let {
             previewFrame?.removeView(it)
             it.dispose()
@@ -77,12 +77,6 @@ class ChatHeadOverlayService : Service() {
         preview = ArtifactPane(this, currentSessionId, target) { closeArtifact() }
         preview?.translationZ = dp(10).toFloat()
         frame.addView(preview, FrameLayout.LayoutParams(-1, -1))
-    }
-
-    private fun showLatest(messages: List<ChatHeadMessage>) {
-        if (autoPreview && isExpanded) {
-            messages.lastOrNull { it.latest && it.preview.isNotEmpty() }?.let { showArtifact(it.preview) }
-        }
     }
 
     private var isExpanded = true
@@ -147,6 +141,7 @@ class ChatHeadOverlayService : Service() {
             currentUnreadCount = 0
             show(cached?.title ?: "Agentic Messenger", id, cached?.avatarUri.orEmpty(),
                 cached?.messages.orEmpty(), cached?.isWorking == true, autoScrollToBottom = true)
+            pendingFloatTarget = intent.getStringExtra("previewTarget")
             emitSessionEvent(ChatHeadModule.EVENT_OPENED, id)
             ChatHeadReplyService.start(this, id, refresh = true)
             return START_NOT_STICKY
@@ -638,8 +633,8 @@ class ChatHeadOverlayService : Service() {
             }
             isExpanded = true
             card.visibility = View.VISIBLE
-            autoPreview = true
-            showLatest(ChatHeadSessionCache.load(this, sessionId)?.messages.orEmpty())
+            // Only the explicit Float action carries a preview into the first expansion.
+            pendingFloatTarget?.let { showArtifact(it) }
             runCatching { ChatHeadReplyService.start(this, sessionId, refresh = true) }
             val overlay = overlayView
             val layout = params
@@ -1047,7 +1042,6 @@ class ChatHeadOverlayService : Service() {
             return
         }
         val cached = ChatHeadSessionCache.load(this, sessionId) ?: return
-        showLatest(cached.messages)
         val column = messagesColumnView ?: return
         val scroll = messagesScrollView ?: return
         val wasAtBottom = currentTranscriptAtBottom

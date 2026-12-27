@@ -179,7 +179,7 @@ function Model({ url, mime, blendPath, focusModel = true }: ViewerProps) {
 function BlendPreview({ path, ...props }: ViewerProps & { path: string }) {
     const [scene, setScene] = React.useState<{ url: string; camera?: string; fallback?: string }>();
     const [error, setError] = React.useState('');
-    const [interactive, setInteractive] = React.useState(false);
+    const [interactive, setInteractive] = React.useState(true);
     const focus = React.useRef(props.focusModel);
     React.useEffect(() => {
         const controller = new AbortController();
@@ -205,17 +205,17 @@ function BlendPreview({ path, ...props }: ViewerProps & { path: string }) {
     return <>
         {scene.fallback && <small>Saved export: {scene.fallback} (may be out of date)</small>}
         {scene.camera && <div role="group" aria-label="Blender view" style={{display:'flex', gap:4}}>
-            {['Blender Camera', 'Interactive 3D'].map((label, index) => {
-                const active = interactive === (index === 1);
+            {['Interactive 3D', 'Blender Camera'].map((label, index) => {
+                const active = interactive === (index === 0);
                 return <button key={label} type="button" aria-pressed={active}
                     style={{background:active ? '#1264bc' : '#282c32', color:'white', border:0, borderRadius:6, padding:'9px 12px', cursor:'pointer'}}
-                    onClick={() => setInteractive(index === 1)}>{label}</button>;
+                    onClick={() => { focus.current = true; setInteractive(index === 0); }}>{label}</button>;
             })}
         </div>}
         {scene.camera && !interactive
             ? <img src={scene.camera} alt="Blender camera render" style={{...fill, flex:'1 1 0', objectFit:'contain'}}
                 onError={() => setScene({ ...scene, camera: undefined })} />
-            : <Model {...props} url={scene.url} mime="model/gltf-binary" focusModel={interactive || focus.current} />}
+            : <Model {...props} url={scene.url} mime="model/gltf-binary" focusModel={focus.current} />}
     </>;
 }
 

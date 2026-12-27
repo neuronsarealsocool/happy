@@ -45,7 +45,6 @@ async function view() {
                 for (const control of nav.children) if (control !== toggle) (control as HTMLElement).hidden = !still.hidden;
             });
             nav.prepend(toggle);
-            if (blend) requestAnimationFrame(() => toggle.click());
         }
         for (const [key, label] of Object.entries({reset:'Reset', in:'+', out:'−', left:'←', right:'→', up:'↑', down:'↓'})) {
             button(nav, label, () => scene.move(key as CameraAction));

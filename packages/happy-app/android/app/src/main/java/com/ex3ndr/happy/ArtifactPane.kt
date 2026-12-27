@@ -88,7 +88,8 @@ class ArtifactPane(context: Context, private val session: String, target: String
                     }, 60000)
                 }
                 context.startService(Intent(context, ChatHeadOverlayService::class.java)
-                    .setAction("float-preview").putExtra("conversation", session))
+                    .setAction("float-preview").putExtra("conversation", session)
+                    .putExtra("previewTarget", spec.toString()))
                 close()
             }, -2, -1)
         }

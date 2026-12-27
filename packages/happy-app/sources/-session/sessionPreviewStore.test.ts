@@ -28,6 +28,26 @@ describe('sessionPreviewStore', () => {
         installLocalStorage();
     });
 
+    it.each(['android', 'web'] as const)('handles entry separately from tapping a file on %s', async os => {
+        const platform = (await import('react-native')).Platform;
+        const previous = platform.OS;
+        try {
+            Object.assign(platform, { OS: os });
+            const { useSessionPreviewStore: store } = await loadStore();
+            const target = { kind: 'file' as const, uri: 'car.blend', title: 'car.blend',
+                id: 'car', source: 'detected' as const, createdAt: 1 };
+            store.getState().registerDetectedPreview('chat', target, 'enter');
+            store.getState().registerDetectedPreview('chat', target, true);
+            expect(store.getState().sessions.chat.isOpen).toBe(os === 'web');
+            store.getState().registerExplicitPreview('chat', { uri: target.uri, kind: target.kind });
+            expect(store.getState().sessions.chat.isOpen).toBe(true);
+            store.getState().registerDetectedPreview('chat', target, 'enter');
+            expect(store.getState().sessions.chat.isOpen).toBe(os === 'web');
+        } finally {
+            Object.assign(platform, { OS: previous });
+        }
+    });
+
     it('keeps detected previews collapsed by default', async () => {
         const { useSessionPreviewStore } = await loadStore();
 
