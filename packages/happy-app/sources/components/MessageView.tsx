@@ -532,6 +532,8 @@ const styles = StyleSheet.create((theme) => ({
   agentMessageRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
+    // Resolve the column's percentage against the chat, not the text width.
+    alignSelf: Platform.OS === 'web' ? 'stretch' : 'auto',
     maxWidth: '100%',
   },
   agentAvatarSlot: {
