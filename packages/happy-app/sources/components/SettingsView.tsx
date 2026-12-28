@@ -12,6 +12,7 @@ import { Item } from '@/components/Item';
 import { ItemGroup } from '@/components/ItemGroup';
 import { ItemList } from '@/components/ItemList';
 import { useConnectTerminal } from '@/hooks/useConnectTerminal';
+import { useConnectAccount } from '@/hooks/useConnectAccount';
 import { useEntitlement, useLocalSettingMutable, useSetting } from '@/sync/storage';
 import { sync } from '@/sync/sync';
 import { isUsingCustomServer } from '@/sync/serverConfig';
@@ -100,6 +101,7 @@ export const SettingsView = React.memo(function SettingsView({
     const bio = getBio(profile);
 
     const { connectTerminal, connectWithUrl, isLoading } = useConnectTerminal();
+    const { connectAccount, isLoading: linking } = useConnectAccount();
 
     const handleGitHub = async () => {
         await openExternalUrl('https://github.com/slopus/happy');
@@ -232,7 +234,15 @@ export const SettingsView = React.memo(function SettingsView({
             {Platform.OS !== 'web' && (
                 <ItemGroup>
                     <Item
-                        title={t('settings.scanQrCodeToAuthenticate')}
+                        title={t('settingsAccount.linkNewDevice')}
+                        subtitle="Scan the QR code on Agentic Messenger Web"
+                        icon={<Ionicons name="qr-code-outline" size={29} color="#007AFF" />}
+                        onPress={connectAccount}
+                        loading={linking}
+                        showChevron={false}
+                    />
+                    <Item
+                        title="Scan terminal QR code"
                         icon={<Ionicons name="qr-code-outline" size={29} color="#007AFF" />}
                         onPress={connectTerminal}
                         loading={isLoading}

@@ -342,7 +342,7 @@ export const TabBar = React.memo(({ activeTab, onTabPress, inboxBadgeCount = 0 }
     const nativeTabs: TabDefinition[] = React.useMemo(() => [
         { key: 'sessions', icon: require('@/assets/images/brutalist/Brutalism-15.png'), iconName: 'chatbubble-ellipses-outline', activeIconName: 'chatbubble-ellipses', label: 'Chats' },
         { key: 'inbox', icon: require('@/assets/images/brutalist/Brutalism-27.png'), iconName: 'people-outline', activeIconName: 'people', label: 'People' },
-        { key: 'settings', icon: require('@/assets/images/brutalist/Brutalism-9.png'), iconName: 'albums-outline', activeIconName: 'albums', label: 'Stories' },
+        { key: 'settings', icon: require('@/assets/images/brutalist/Brutalism-9.png'), iconName: 'settings-outline', activeIconName: 'settings', label: t('tabs.settings') },
     ], []);
     const webTabs: TabDefinition[] = React.useMemo(() => [
         { key: 'inbox', icon: require('@/assets/images/brutalist/Brutalism-27.png'), iconName: 'mail-outline', activeIconName: 'mail', label: t('tabs.inbox') },

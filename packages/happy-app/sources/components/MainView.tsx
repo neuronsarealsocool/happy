@@ -506,7 +506,7 @@ export const MainView = React.memo(({ variant }: MainViewProps) => {
         setHeaderBackdropVisible(nextVisible);
     }, []);
 
-    const renderWebTabContent = () => {
+    const renderTabContent = () => {
         switch (activeTab) {
             case 'inbox':
                 return <InboxView />;
@@ -577,9 +577,11 @@ export const MainView = React.memo(({ variant }: MainViewProps) => {
                 ) : undefined}
                 headerLeft={() => Platform.OS !== 'web' && activeTab === 'sessions'
                     ? (
-                        <View style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}>
+                        <Pressable accessibilityRole="button" accessibilityLabel={t('tabs.settings')}
+                            onPress={() => router.push('/settings')} hitSlop={8}
+                            style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}>
                             <Ionicons name="menu" size={32} color="#0084FF" />
-                        </View>
+                        </Pressable>
                     )
                     : <HeaderLogo />}
                 headerLeftGlass={Platform.OS !== 'web'}
@@ -600,14 +602,14 @@ export const MainView = React.memo(({ variant }: MainViewProps) => {
         <View style={styles.phoneRoot}>
             <View style={styles.phoneContainer}>
                 {Platform.OS === 'web' && phoneHeader}
-                {Platform.OS === 'web' ? renderWebTabContent() : (
+                {Platform.OS === 'web' ? renderTabContent() : (
                     <View style={styles.phoneSceneStack}>
-                        <SessionsListWrapper
+                        {activeTab === 'sessions' ? <SessionsListWrapper
                             topContentInset={topContentInset}
                             bottomContentInset={bottomContentInset}
                             onScroll={handleContentScroll}
                             searchQuery={searchQuery}
-                        />
+                        /> : renderTabContent()}
                     </View>
                 )}
                 {Platform.OS !== 'web' && phoneHeader}

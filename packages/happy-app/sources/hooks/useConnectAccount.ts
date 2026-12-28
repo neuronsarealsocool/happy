@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Platform } from 'react-native';
 import { CameraView } from 'expo-camera';
+import { useIsFocused } from '@react-navigation/native';
 import { useAuth } from '@/auth/AuthContext';
 import { decodeBase64 } from '@/encryption/base64';
 import { encryptBox } from '@/encryption/libsodium';
@@ -16,6 +17,7 @@ interface UseConnectAccountOptions {
 
 export function useConnectAccount(options?: UseConnectAccountOptions) {
     const auth = useAuth();
+    const focused = useIsFocused();
     const [isLoading, setIsLoading] = React.useState(false);
     const checkScannerPermissions = useCheckScannerPermissions();
 
@@ -51,10 +53,14 @@ export function useConnectAccount(options?: UseConnectAccountOptions) {
 
     const connectAccount = React.useCallback(async () => {
         if (await checkScannerPermissions()) {
-            // Use camera scanner
-            CameraView.launchScanner({
-                barcodeTypes: ['qr']
-            });
+            try {
+                if (!CameraView.isModernBarcodeScannerAvailable) throw new Error('Scanner unavailable');
+                await CameraView.launchScanner({ barcodeTypes: ['qr'] });
+            } catch (error) {
+                if (!/cancel/i.test(String(error))) {
+                    Modal.alert(t('common.error'), 'Could not open the QR scanner. Check Google Play services and try again.');
+                }
+            }
         } else {
             Modal.alert(t('common.error'), t('modals.cameraPermissionsRequiredToScanQr'), [{ text: t('common.ok') }]);
         }
@@ -67,7 +73,7 @@ export function useConnectAccount(options?: UseConnectAccountOptions) {
     // Set up barcode scanner listener
     const isProcessingRef = React.useRef(false);
     React.useEffect(() => {
-        if (CameraView.isModernBarcodeScannerAvailable) {
+        if (focused && CameraView.isModernBarcodeScannerAvailable) {
             const subscription = CameraView.onModernBarcodeScanned(async (event) => {
                 if (isProcessingRef.current) return;
                 if (event.data.startsWith('happy:///account?')) {
@@ -96,7 +102,7 @@ export function useConnectAccount(options?: UseConnectAccountOptions) {
                 }
             };
         }
-    }, [processAuthUrl]);
+    }, [focused, processAuthUrl]);
 
     return {
         connectAccount,

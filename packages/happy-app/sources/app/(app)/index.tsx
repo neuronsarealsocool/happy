@@ -18,6 +18,7 @@ import { shouldShowFirstRunInstall } from "@/components/onboarding/firstRunOnboa
 import { useAllMachines, useIsDataReady } from "@/sync/storage";
 import { t } from '@/text';
 import { isRunningOnMac } from '@/utils/platform';
+import { PairingCode } from '@/components/PairingCode';
 
 export default function Home() {
     const auth = useAuth();
@@ -156,7 +157,11 @@ function NotAuthenticated() {
     return (
         <>
             <HomeHeaderNotAuth />
-            {isLandscape ? landscapeLayout : portraitLayout}
+            {Platform.OS === 'web' ? (
+                <PairingCode>
+                    <RoundButton size="normal" title={t('welcome.createAccount')} action={createAccount} display="inverted" />
+                </PairingCode>
+            ) : isLandscape ? landscapeLayout : portraitLayout}
         </>
     )
 }

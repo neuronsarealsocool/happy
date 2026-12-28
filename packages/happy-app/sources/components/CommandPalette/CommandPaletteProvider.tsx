@@ -115,9 +115,25 @@ export function CommandPaletteProvider({ children }: { children: React.ReactNode
                 }
             },
             {
+                id: 'pair-browser',
+                title: 'Show QR code to pair this browser',
+                subtitle: 'Sign out and scan with Agentic Messenger on your phone',
+                icon: 'qr-code-outline',
+                category: 'Navigation',
+                action: async () => {
+                    if (await Modal.confirm('Sign out to pair this browser?',
+                        'This browser is already signed in. Sign out to show a fresh QR code for another account.',
+                        { confirmText: 'Sign out and show QR code' })) {
+                        // Logout reloads the current URL. Return to the login screen, not a session.
+                        window.history.replaceState(null, '', '/');
+                        await logout();
+                    }
+                },
+            },
+            {
                 id: 'connect',
-                title: 'Connect Device',
-                subtitle: 'Connect a new device via web',
+                title: 'Connect terminal',
+                subtitle: 'Approve a terminal connection link',
                 icon: 'link-outline',
                 category: 'Navigation',
                 action: () => {
