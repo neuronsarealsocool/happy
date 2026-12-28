@@ -115,14 +115,6 @@ export function CommandPaletteProvider({ children }: { children: React.ReactNode
                 }
             },
             {
-                id: 'pair-browser',
-                title: 'Show QR code to pair this browser',
-                subtitle: 'Restore account with Agentic Messenger on your phone',
-                icon: 'qr-code-outline',
-                category: 'Navigation',
-                action: () => router.navigate('/restore'),
-            },
-            {
                 id: 'connect',
                 title: 'Connect terminal',
                 subtitle: 'Approve a terminal connection link',
