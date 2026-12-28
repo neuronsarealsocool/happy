@@ -8,7 +8,7 @@ import { authGetToken } from "@/auth/authGetToken";
 import { useRouter } from "expo-router";
 import { StyleSheet, useUnistyles } from "react-native-unistyles";
 import { getRandomBytesAsync } from "expo-crypto";
-import { useIsLandscape } from "@/utils/responsive";
+import { useIsLandscape, useIsTablet } from "@/utils/responsive";
 import { Typography } from "@/constants/Typography";
 import { trackAccountCreated, trackAccountRestored } from '@/track';
 import { HomeHeaderNotAuth } from "@/components/HomeHeader";
@@ -31,6 +31,7 @@ export default function Home() {
 }
 
 function Authenticated() {
+    const wide = useIsTablet();
     const isDataReady = useIsDataReady();
     const machines = useAllMachines({ includeOffline: true });
     // Until a computer is linked there is nothing for the home chrome to do:
@@ -46,6 +47,9 @@ function Authenticated() {
     });
     if (showInstallStep) {
         return <OnboardingLinkComputer />;
+    }
+    if (Platform.OS === 'web' && wide) {
+        return <PairingCode home />;
     }
     return <MainView variant="phone" />;
 }

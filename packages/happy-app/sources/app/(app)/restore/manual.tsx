@@ -84,6 +84,7 @@ export default function Restore() {
 
             // Login with new credentials
             await auth.login(token, normalizedKey);
+            if (Platform.OS === 'web' && auth.isAuthenticated) return;
 
             // Straight home. A plain back() landed on the QR restore screen
             // underneath, which then restarted its own pairing.

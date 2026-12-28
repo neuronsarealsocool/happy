@@ -66,10 +66,18 @@ const stylesheet = StyleSheet.create((theme) => ({
  * Restore by scanning from another phone that already has the account.
  * The QR here is scanned by the other device, not by this one.
  */
-export function PairingCode({ children }: { children?: React.ReactNode }) {
+export function PairingCode({ children, home = false }: { children?: React.ReactNode; home?: boolean }) {
     const focused = useIsFocused();
+    const { theme } = useUnistyles();
     const [attempt, retry] = React.useReducer(n => n + 1, 0);
-    return focused ? <PairingAttempt key={attempt} retry={retry}>{children}</PairingAttempt> : null;
+    if (!focused) return null;
+    return <>
+        {home && <Text accessibilityRole="header" style={{
+            ...Typography.default('semiBold'), textAlign: 'center', paddingVertical: 16,
+            fontSize: 17, color: theme.colors.text, backgroundColor: theme.colors.surface,
+        }}>{t('onboarding.restoreTitle')}</Text>}
+        <PairingAttempt key={attempt} retry={retry}>{children}</PairingAttempt>
+    </>;
 }
 
 function PairingAttempt({ children, retry }: { children?: React.ReactNode; retry: () => void }) {
@@ -111,8 +119,12 @@ function PairingAttempt({ children, retry }: { children?: React.ReactNode; retry
                     clearTimeout(timeout);
                     // Convert secret bytes to base64url string for login
                     const secretString = encodeBase64(credentials.secret, 'base64url');
+                    if (auth.isAuthenticated) {
+                        setAuthReady(false);
+                        setFailed(true);
+                    }
                     await auth.login(credentials.token, secretString);
-                    if (!cancelled && !children) {
+                    if (!cancelled && !children && !auth.isAuthenticated) {
                         // Straight home: the home route now renders the
                         // signed-in state, and there is no restore screen to
                         // return to.
@@ -141,7 +153,7 @@ function PairingAttempt({ children, retry }: { children?: React.ReactNode; retry
 
     return (
         <ScrollView style={styles.scrollView} contentContainerStyle={styles.container}>
-            <Text style={styles.instruction}>{Platform.OS === 'web' ? t('welcome.loginWithMobileApp') : t('onboarding.restoreScan')}</Text>
+            <Text style={styles.instruction}>{Platform.OS === 'web' && !auth.isAuthenticated ? t('welcome.loginWithMobileApp') : t('onboarding.restoreScan')}</Text>
             <Text style={styles.path}>Agentic Messenger › {t('tabs.settings')} › {t('settingsAccount.linkNewDevice')}</Text>
             {failed ? (
                 <RoundButton title="Get a new QR code" onPress={() => retry()} />

@@ -27,6 +27,24 @@ export function AuthProvider({ children, initialCredentials }: { children: React
 
     const login = async (token: string, secret: string) => {
         const newCredentials: AuthCredentials = { token, secret };
+        if (Platform.OS === 'web' && credentials) {
+            // Both QR and manual restore can be reached from a signed-in browser.
+            // Never mix two accounts in the running sync client.
+            if (credentials.secret === secret) {
+                window.alert('This browser is already linked to that account.');
+                return;
+            }
+            if (!window.confirm('Switch this browser to a different account? Make sure you have your current recovery key before switching.')) return;
+            const stored = await TokenStorage.getCredentials();
+            if (stored?.token !== credentials.token) {
+                window.location.reload();
+                return;
+            }
+            await TokenStorage.setCredentials(newCredentials);
+            clearPersistence();
+            window.location.replace('/');
+            return;
+        }
         const success = await TokenStorage.setCredentials(newCredentials);
         if (success) {
             await syncCreate(newCredentials);
