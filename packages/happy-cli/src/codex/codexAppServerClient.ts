@@ -1148,7 +1148,7 @@ export class CodexAppServerClient {
         sandbox?: SandboxMode;
         effort?: ReasoningEffort;
         extraInputItems?: InputItem[];
-    }): Promise<{ aborted: boolean }> {
+    }, onAccepted?: () => void): Promise<{ aborted: boolean }> {
         // Wait for any in-flight interruptTurn() to complete before starting a new
         // turn. Otherwise the stale turn/interrupt RPC can reach Codex after our
         // turn/start and abort the wrong turn.
@@ -1169,6 +1169,7 @@ export class CodexAppServerClient {
 
         try {
             await this.sendTurn(prompt, opts);
+            onAccepted?.();
         } catch (err) {
             this.pendingTurnCompletion = null;
             throw err;

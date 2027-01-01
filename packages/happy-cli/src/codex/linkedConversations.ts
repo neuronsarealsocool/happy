@@ -20,6 +20,7 @@ const request = z.discriminatedUnion('action', [
     z.object({ action: z.literal('list'), archived: z.boolean(), cursor: z.string().max(4096).nullable() }),
     thread.extend({ action: z.literal('read'), before: z.number().int().nonnegative().optional() }),
     thread.extend({ action: z.literal('send'), text: z.string().trim().min(1).max(32000), lastTurn: z.string().nullable() }),
+    thread.extend({ action: z.literal('branch'), text: z.string().trim().min(1).max(32000), lastTurn: z.string().nullable() }),
     thread.extend({ action: z.literal('stop') }),
 ]);
 
@@ -82,27 +83,44 @@ export function linkedConversations(makeClient = () => new CodexAppServerClient(
         }
         if (busy || req.lastTurn !== lastTurn) return { error: 'Conversation changed or busy. Refresh before sending.' };
         const writer = makeClient();
+        let target = req.id;
         try {
             await writer.connect();
-            const resumed = await writer.resumeThread({
+            const options = {
                 threadId: req.id, cwd: current.cwd, model, approvalPolicy: 'on-request', sandbox: 'workspace-write',
-            });
-            if (resumed.threadId !== req.id) throw new Error('Unexpected resume');
+            } as const;
+            if (req.action === 'branch') {
+                const fork = await writer.forkThread(options);
+                if (!fork.threadId || fork.threadId === req.id) throw new Error('Unexpected branch');
+                target = fork.threadId;
+            } else {
+                const resumed = await writer.resumeThread(options);
+                if (resumed.threadId !== req.id) throw new Error('Unexpected resume');
+            }
             const latest = (await client.readConversation(req.id)).turns.at(-1);
             if ((latest?.id ?? null) !== lastTurn || latest?.status === 'inProgress') throw new Error('Thread changed');
         } catch (error) {
             await writer.disconnect();
-            throw error;
+            if (req.action === 'send' && error instanceof Error && /already has an active writer/i.test(error.message)) {
+                return { error: 'Another Codex window owns this chat. Close Codex Desktop on the PC, then retry.', code: 'writer_busy' };
+            }
+            return { error: req.action === 'branch' ? 'Could not start the branch. Check the conversation list before retrying.' : 'Codex could not resume this chat. Refresh and try again.' };
         }
-        failed.delete(req.id);
-        running.set(req.id, writer);
-        void writer.sendTurnAndWait(req.text, { model }).then(({ aborted }) => {
-            if (aborted) failed.set(req.id, lastTurn);
-        }).catch(() => failed.set(req.id, lastTurn)).finally(() => {
-            running.delete(req.id);
-            return writer.disconnect();
-        }).catch(() => {});
-        return { ok: true };
+        failed.delete(target);
+        running.set(target, writer);
+        // A successful resume isn't a successful send. Wait for turn/start, but not the full response.
+        return new Promise<{ ok: true; threadId: string } | { error: string }>(resolve => {
+            void writer.sendTurnAndWait(req.text, { model }, () => resolve({ ok: true, threadId: target }))
+                .then(({ aborted }) => {
+                    if (aborted) failed.set(target, lastTurn);
+                }).catch(() => {
+                    failed.set(target, lastTurn);
+                    resolve({ error: 'Codex did not confirm the send. Refresh before retrying.' });
+                }).finally(() => {
+                    running.delete(target);
+                    return writer.disconnect();
+                }).catch(() => {});
+        });
     };
     // Serialize checks so two devices cannot start the same turn together.
     return (raw: unknown) => {

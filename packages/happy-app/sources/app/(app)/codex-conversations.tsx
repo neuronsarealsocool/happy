@@ -13,9 +13,14 @@ type Page = { threads: Thread[]; cursor: string | null };
 type History = { rows: Message[]; start: number; end: number; lastTurn: string | null;
     busy: boolean; canStop: boolean; failed: boolean; model?: string };
 
+class ConversationError extends Error {
+    constructor(message: string, readonly code?: string) { super(message); }
+}
+
 async function call<T>(machine: string, args: Record<string, unknown>) {
-    const reply = await apiSocket.machineRPC<T & { error?: string }, typeof args>(machine, 'codex-conversations', args);
-    if (!reply || reply.error) throw new Error(reply?.error || 'No reply');
+    const reply = await apiSocket.machineRPC<T & { error?: string; code?: string }, typeof args>(machine, 'codex-conversations', args);
+    if (!reply) throw new Error('No reply');
+    if (reply.error) throw new ConversationError(reply.error, reply.code);
     return reply;
 }
 
@@ -80,7 +85,9 @@ function Library({ machine }: { machine: string }) {
     const [thread, open] = useState<Thread>();
     const { theme: { colors } } = useUnistyles();
     const drafts = useRef(new Map<string, string>());
-    if (thread) return <Conversation machine={machine} thread={thread} back={() => open(undefined)} drafts={drafts.current} />;
+    if (thread) return <Conversation key={thread.id} machine={machine} thread={thread} back={() => open(undefined)}
+        onBranch={id => { archive(false); search(''); open({ ...thread, id, title: 'Branch: ' + thread.title }); }}
+        drafts={drafts.current} />;
     return <View style={{ flex: 1, width: '100%', maxWidth: 880, alignSelf: 'center', paddingHorizontal: 14 }}>
         <View style={{ flexDirection: 'row', marginVertical: 8 }}>
             <Button label="Chats" active={!archived} onPress={() => archive(false)} />
@@ -126,13 +133,15 @@ function Threads({ machine, archived, query, open }: {
     </>;
 }
 
-function Conversation({ machine, thread, back, drafts }: {
+function Conversation({ machine, thread, back, drafts, onBranch }: {
+    onBranch: (id: string) => void;
     machine: string; thread: Thread; back: () => void; drafts: Map<string, string>;
 }) {
     const { theme: { colors } } = useUnistyles();
     const [text, setText] = useState(drafts.get(thread.id) ?? '');
     const [sending, setSending] = useState(false);
     const [warning, setWarning] = useState('');
+    const [locked, setLocked] = useState(false);
     const [before, setBefore] = useState<number>();
     const { value, error, refresh } = usePoll(async () => {
         const pages: Message[] = [];
@@ -147,16 +156,23 @@ function Conversation({ machine, thread, back, drafts }: {
         return { ...latest, start: page.start, rows: pages.concat(latest.rows).reverse() };
     }, 3500);
     const lock = useRef(false);
-    const send = async () => {
+    const send = async (branch = false) => {
         if (!value || lock.current || error) return;
+        if (branch && (!locked || value.busy || !text.trim())) return;
         lock.current = true;
         setSending(true);
         setWarning('');
         try {
-            await call(machine, { action: value.canStop ? 'stop' : 'send', id: thread.id, text, lastTurn: value.lastTurn });
+            const result = await call<{ ok: boolean; threadId?: string }>(machine, {
+                action: value.canStop ? 'stop' : branch ? 'branch' : 'send', id: thread.id, text, lastTurn: value.lastTurn,
+            });
+            if (!result.ok || (branch && !result.threadId)) throw new Error('No confirmation');
+            setLocked(false);
             if (!value.canStop) { setText(''); drafts.delete(thread.id); }
-        } catch {
-            setWarning('Check the latest messages before retrying.');
+            if (branch && result.threadId) onBranch(result.threadId);
+        } catch (reason) {
+            setLocked(reason instanceof ConversationError && reason.code === 'writer_busy');
+            setWarning(reason instanceof ConversationError ? reason.message : 'No confirmation from the PC. Refresh before retrying.');
         } finally {
             lock.current = false;
             setSending(false);
@@ -177,16 +193,18 @@ function Conversation({ machine, thread, back, drafts }: {
                 color: item.role === 'user' ? 'white' : colors.text, backgroundColor: item.role === 'user' ? '#0866db' : colors.surfaceHigh }}>
                 {item.text}
             </Text>} />
-        <Text style={{ color: colors.textSecondary, marginVertical: 6 }}>
+        <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary, marginVertical: 6 }}>
             {error ? 'Connection lost. Retrying...' : warning || (!value ? 'Loading...' : value.busy ? 'Working...' :
                 value.failed ? 'Last turn stopped or failed' : value.model || 'Codex')}
         </Text>
+        {locked && !value?.busy && <Button label="Send in a new branch" onPress={() => send(true)}
+            disabled={sending || error || !text.trim()} />}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 8 }}>
             <TextInput accessibilityLabel="Message Codex" value={text} editable={!sending} multiline disableFullscreenUI
                 placeholder="Message Codex" placeholderTextColor={colors.textSecondary} maxLength={32000}
                 onChangeText={next => { setText(next); drafts.set(thread.id, next); }}
                 style={{ flex: 1, padding: 12, maxHeight: 120, backgroundColor: colors.surfaceHigh, borderRadius: 22, color: colors.text, fontSize: 16 }} />
-            <Button active label={value?.canStop ? 'Stop' : 'Send'} onPress={send}
+            <Button active label={value?.canStop ? 'Stop' : locked ? 'Retry' : 'Send'} onPress={() => send()}
                 disabled={sending || error || !value || (!value.canStop && (value.busy || !text.trim()))} />
         </View>
     </KeyboardAvoidingView>;
