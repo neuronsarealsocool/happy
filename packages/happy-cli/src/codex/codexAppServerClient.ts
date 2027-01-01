@@ -13,6 +13,7 @@
  * app-server wrapper or approval callbacks. See docs/plans/codex-app-server-migration.md.
  */
 
+import type { CodexConversation } from './linkedConversations';
 import { execSync, type ChildProcess } from 'node:child_process';
 import { spawn as crossSpawn } from 'cross-spawn';
 import { createInterface, type Interface as ReadlineInterface } from 'node:readline';
@@ -1224,6 +1225,22 @@ export class CodexAppServerClient {
 
     /** Default timeout for RPC requests (ms). */
     private static readonly REQUEST_TIMEOUT_MS = 30_000;
+
+    async conversationModels() {
+        const result = await this.request('model/list', {});
+        return (result as { data: { model: string; isDefault: boolean }[] }).data;
+    }
+
+    async listConversations(archived: boolean, cursor: string | null) {
+        return this.request('thread/list', {
+            archived, cursor, limit: 80, sourceKinds: ['cli', 'vscode', 'appServer'],
+        }) as Promise<{ data: CodexConversation[]; nextCursor?: string | null }>;
+    }
+
+    async readConversation(threadId: string) {
+        const result = await this.request('thread/read', { threadId, includeTurns: true });
+        return (result as { thread: CodexConversation }).thread;
+    }
 
     private request(method: string, params?: unknown, timeoutMs?: number): Promise<unknown> {
         const timeout = timeoutMs ?? CodexAppServerClient.REQUEST_TIMEOUT_MS;

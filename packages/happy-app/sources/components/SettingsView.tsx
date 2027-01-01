@@ -231,6 +231,11 @@ export const SettingsView = React.memo(function SettingsView({
             </View>
 
             {/* Connect Terminal - Only show on native platforms */}
+            <ItemGroup>
+                <Item title="Import from Codex" subtitle="Live conversations on your computer"
+                    icon={<Ionicons name="sync-outline" size={28} color="#007AFF" />}
+                    onPress={() => router.navigate('/codex-conversations')} />
+            </ItemGroup>
             {Platform.OS !== 'web' && (
                 <ItemGroup>
                     <Item

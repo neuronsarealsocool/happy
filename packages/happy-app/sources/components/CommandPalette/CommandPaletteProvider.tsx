@@ -83,6 +83,14 @@ export function CommandPaletteProvider({ children }: { children: React.ReactNode
                 }
             },
             {
+                id: 'import-codex',
+                title: 'Import from Codex',
+                subtitle: 'Open live conversations on your computer',
+                icon: 'sync-outline',
+                category: 'Navigation',
+                action: () => router.navigate('/codex-conversations'),
+            },
+            {
                 id: 'settings',
                 title: 'Settings',
                 subtitle: 'Configure your preferences',

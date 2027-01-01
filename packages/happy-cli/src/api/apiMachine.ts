@@ -5,6 +5,7 @@
 
 import { io, Socket } from 'socket.io-client';
 import { z } from 'zod';
+import { linkedConversations } from '../codex/linkedConversations';
 import { logger } from '@/ui/logger';
 import { configuration } from '@/configuration';
 import { MachineMetadata, DaemonState, Machine, Update, UpdateMachineBody } from './types';
@@ -172,6 +173,7 @@ export class ApiMachineClient {
         // null = unrestricted: the daemon serves the whole machine, and its
         // process.cwd() is an accident of where it was started, not a workspace.
         registerCommonHandlers(this.rpcHandlerManager, null);
+        this.rpcHandlerManager.registerHandler('codex-conversations', linkedConversations());
     }
 
     setRPCHandlers({

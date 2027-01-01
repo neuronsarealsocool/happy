@@ -158,6 +158,10 @@ export const SidebarView = React.memo(() => {
             <MainView variant="sidebar" />
 
             {/* Settings at bottom */}
+            <Pressable accessibilityRole="button" onPress={() => router.navigate('/codex-conversations')} style={styles.settingsRow}>
+                <Ionicons name="sync-outline" size={18} color={stylesheet.settingsText.color} />
+                <Text style={styles.settingsText}>Import from Codex</Text>
+            </Pressable>
             <Pressable
                 onPress={() => router.push('/settings')}
                 style={[

@@ -200,6 +200,7 @@ export default function RootLayout() {
                     headerBackTitle: t('common.back'),
                 }}
             />
+            <Stack.Screen name="codex-conversations" options={{ headerShown: true, headerTitle: 'Codex conversations' }} />
             <Stack.Screen
                 name="restore/index"
                 options={{
