@@ -110,7 +110,7 @@ export function linkedConversations(makeClient = () => new CodexAppServerClient(
         running.set(target, writer);
         // A successful resume isn't a successful send. Wait for turn/start, but not the full response.
         return new Promise<{ ok: true; threadId: string } | { error: string }>(resolve => {
-            void writer.sendTurnAndWait(req.text, { model }, () => resolve({ ok: true, threadId: target }))
+            void writer.sendTurnAndWait(req.text, { model, waitForIdle: true }, () => resolve({ ok: true, threadId: target }))
                 .then(({ aborted }) => {
                     if (aborted) failed.set(target, lastTurn);
                 }).catch(() => {

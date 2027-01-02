@@ -1,6 +1,22 @@
 import { expect, it, vi } from 'vitest';
 import { linkedConversations, transcript } from './linkedConversations';
-import type { CodexAppServerClient } from './codexAppServerClient';
+import { CodexAppServerClient } from './codexAppServerClient';
+
+it('keeps the linked writer alive between the final message and turn completion', async () => {
+    const client = new CodexAppServerClient();
+    const notify = (method: string, params: unknown) => (client as any).handleNotification(method, params);
+    vi.spyOn(client, 'sendTurn').mockImplementation(async () => {
+        notify('turn/started', { turn: { id: 't1' } });
+        notify('item/completed', { turnId: 't1', item: { type: 'agentMessage', phase: 'final_answer', text: 'done' } });
+    });
+    const complete = vi.fn();
+    const turn = client.sendTurnAndWait('test', { waitForIdle: true }).then(complete);
+    await new Promise(resolve => setImmediate(resolve));
+    expect(complete).not.toHaveBeenCalled();
+    notify('turn/completed', { turn: { id: 't1', status: 'completed' } });
+    await turn;
+    expect(complete).toHaveBeenCalledWith({ aborted: false });
+});
 
 const id = '01a2d098-1ad9-75a3-88f5-456f8ae520aa';
 it('only forks explicitly and waits for turn acceptance before acknowledging a send', async () => {

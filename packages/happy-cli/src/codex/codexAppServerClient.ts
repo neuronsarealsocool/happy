@@ -238,6 +238,7 @@ export class CodexAppServerClient {
     private pendingTurnCompletion: {
         resolve: (aborted: boolean) => void;
         turnId: string | null;
+        waitForIdle: boolean;
     } | null = null;
 
     // Tracks in-flight interruptTurn() RPCs so sendTurnAndWait can wait for them
@@ -577,7 +578,9 @@ export class CodexAppServerClient {
                 });
             }
 
-            if (item.phase === 'final_answer' && this.pendingTurnCompletion) {
+            // Short-lived writers disconnect on resolution. Let Codex persist the
+            // turn before disconnecting, even if the last message is already visible.
+            if (item.phase === 'final_answer' && this.pendingTurnCompletion && !this.pendingTurnCompletion.waitForIdle) {
                 this.emitRawTurnCompletion(
                     this.extractTurnId(params),
                     'completed',
@@ -1142,6 +1145,7 @@ export class CodexAppServerClient {
      * Returns { aborted: true } if the turn was aborted (user cancel, permission reject, etc.).
      */
     async sendTurnAndWait(prompt: string, opts?: {
+        waitForIdle?: boolean;
         model?: string;
         cwd?: string;
         approvalPolicy?: ApprovalPolicy;
@@ -1164,6 +1168,7 @@ export class CodexAppServerClient {
             this.pendingTurnCompletion = {
                 resolve,
                 turnId: null,
+                waitForIdle: opts?.waitForIdle === true,
             };
         });
 
